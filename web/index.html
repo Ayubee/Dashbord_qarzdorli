@@ -156,6 +156,11 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 details.sample summary { cursor: pointer; font-size: 12px; color: var(--text-secondary); }
 details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; background: var(--surface-2); padding: 8px; border-radius: 6px; }
+.storewarn { font-size: 13px; line-height: 1.45; background: var(--critical-soft); color: var(--text-primary);
+  border: 1px solid var(--critical); border-radius: 10px; padding: 10px 12px; }
+.storewarn b { color: var(--critical-text); }
+.top-warn { max-width: 1280px; margin: 12px auto 0; }
+@media (max-width: 1320px) { .top-warn { margin: 12px 16px 0; } }
 .note { font-size: 12px; color: var(--text-secondary); background: var(--warning-soft); border-radius: 8px; padding: 8px 10px; }
 
 /* --- modal --- */
@@ -248,6 +253,7 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
     <label class="fld hidden" id="fnWrap">F.I.Sh<input class="inp" id="fFull" autocomplete="name"></label>
     <label class="fld">Login<input class="inp" id="fUser" autocomplete="username" required></label>
     <label class="fld">Parol<input class="inp" id="fPass" type="password" autocomplete="current-password" required></label>
+    <div class="storewarn hidden"></div>
     <div class="err" id="authErr"></div>
     <button class="btn primary" type="submit" id="authBtn" style="justify-content:center">Kirish</button>
   </form>
@@ -267,6 +273,8 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
     <button class="btn sm" id="pwBtn" title="Parolni o'zgartirish">Parol</button>
     <button class="btn sm" id="logoutBtn">Chiqish</button>
   </div></header>
+
+  <div class="storewarn top-warn hidden"></div>
 
   <!-- ---------- Dashboard ---------- -->
   <main id="dashView">
@@ -863,7 +871,18 @@ $("#saveSetBtn").onclick = async () => { try { await api("/api/admin/settings", 
 
 /* ================= Boshlash ================= */
 (async () => {
-  try { const s = await api("/api/state"); if (s.user) startApp(s.user); else showAuth(s.setup_needed); }
+  try {
+    const s = await api("/api/state");
+    document.querySelectorAll(".storewarn").forEach(el => {
+      el.classList.toggle("hidden", !s.storage_warning);
+      el.textContent = "";
+      if (s.storage_warning) {
+        const b = document.createElement("b"); b.textContent = "\u26A0 Ma'lumotlar saqlanmaydi. ";
+        el.append(b, s.storage_warning);
+      }
+    });
+    if (s.user) startApp(s.user); else showAuth(s.setup_needed);
+  }
   catch (e) { showAuth(false); $("#authErr").textContent = "Serverga ulanib bo'lmadi"; }
   setInterval(() => { if (S.user && !$("#dashView").classList.contains("hidden") && !document.hidden) loadDebts(); }, 5 * 60 * 1000);
 })();

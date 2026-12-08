@@ -30,7 +30,12 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode, urlparse, parse_qs
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.environ.get("DATA_DIR") or os.path.join(BASE, "data")
+# Railway Volume ulangan bo'lsa — baza aynan o'sha diskda saqlanadi (mount path qanday bo'lmasin)
+DATA = os.environ.get("RAILWAY_VOLUME_MOUNT_PATH") or os.environ.get("DATA_DIR") or os.path.join(BASE, "data")
+ON_RAILWAY = bool(os.environ.get("RAILWAY_PROJECT_ID") or os.environ.get("RAILWAY_ENVIRONMENT_NAME"))
+STORAGE_WARNING = ("Railway'da Volume ulanmagan: har bir deploy/qayta ishga tushishda akkauntlar, manba "
+                   "parollari va qarz ma'lumotlari o'chib ketadi. Railway'da xizmatga Volume qo'shing "
+                   "(Mount path: /data).") if ON_RAILWAY and not os.environ.get("RAILWAY_VOLUME_MOUNT_PATH") else ""
 WEB = os.path.join(BASE, "web")
 DB_PATH = os.path.join(DATA, "app.db")
 TZ = timezone(timedelta(hours=5))  # Toshkent
@@ -818,7 +823,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == "/api/state":
                 u = user_by_token(self._token())
                 setup = db.one("SELECT COUNT(*) AS n FROM users")["n"] == 0
-                return self._send(200, {"setup_needed": setup, "user": public_user(u) if u else None})
+                warn = STORAGE_WARNING if (setup or (u and u["role"] == "admin")) else ""
+                return self._send(200, {"setup_needed": setup, "user": public_user(u) if u else None,
+                                        "storage_warning": warn})
             u = user_by_token(self._token())
             if path.startswith("/api/") and not u:
                 return self._send(401, {"error": "Avval tizimga kiring"})
@@ -933,6 +940,8 @@ def main():
     threading.Thread(target=sync_loop, daemon=True).start()
     srv = Server((host, port), Handler)
     log(f"Agentlar qarzdorligi: http://localhost:{port}  (ma'lumotlar: {DATA})")
+    if STORAGE_WARNING:
+        log("DIQQAT: " + STORAGE_WARNING)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
