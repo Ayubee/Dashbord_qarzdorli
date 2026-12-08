@@ -354,57 +354,84 @@ def _pick(d, *keys):
     return ""
 
 
-def _lk_balance(d):
-    for k in ("total_balance", "balance_all", "balance", "total", "all_balance", "summary_balance"):
-        if k in d and isinstance(d[k], (int, float, str)) and str(d[k]).strip() not in ("",):
-            return num(d[k])
-    # balans bir nechta kassa/valyutaga bo'lingan bo'lsa — yig'amiz
-    bal = d.get("balances") or d.get("balance_list")
-    if isinstance(bal, list):
-        return sum(num(_pick(b, "amount", "balance", "total")) for b in bal if isinstance(b, dict))
-    if isinstance(bal, dict):
-        return sum(num(v) for v in bal.values() if isinstance(v, (int, float, str)))
-    return 0.0
+def _lk_all(src, path, limit_pages=100):
+    """DRF sahifalangan ro'yxatni to'liq yig'adi."""
+    out, page = [], 1
+    sep = "&" if "?" in path else "?"
+    while page <= limit_pages:
+        j = _lk_get(src, f"{path}{sep}page={page}&page_size=500")
+        items = j.get("results") if isinstance(j, dict) else j
+        out.extend(x for x in (items or []) if isinstance(x, dict))
+        if not isinstance(j, dict) or not j.get("next") or not items:
+            break
+        page += 1
+    return out
+
+
+def _lk_person(p):
+    if not isinstance(p, dict):
+        return str(p or "")
+    return " ".join(x for x in (str(p.get("first_name") or "").strip(), str(p.get("second_name") or "").strip()) if x)         or str(p.get("name") or p.get("full_name") or "")
 
 
 def fetch_linko(src):
     if not src["host"] or not src["username"] or not src["password"]:
         raise SourceError("Server nomi, login yoki parol kiritilmagan.")
-    rows, sample, page = [], None, 1
-    while True:
-        j = _lk_get(src, f"stats/client_balances_expanded_by_responsible_agent/?page={page}&page_size=500")
-        items = j.get("results") if isinstance(j, dict) else j
-        if isinstance(j, dict) and items is None:
-            items = j.get("data") or j.get("list") or []
-        for d in items or []:
-            if not isinstance(d, dict):
-                continue
-            if sample is None:
-                sample = d
-            bal = _lk_balance(d)
+    # 1) agentlar ro'yxati, so'ng har bir agent bo'yicha mijozlar balansi
+    #    (Linko'ning "Баланс клиентов" sahifasidagi agent filtri bilan bir xil natija)
+    balances = []
+    for a in _lk_all(src, "stats/client_balances_expanded_by_responsible_agent/"):
+        if not a.get("id"):
+            continue
+        name = str(a.get("name") or "").strip() or "—"
+        for b in _lk_all(src, f"sales/client_balances/?agent={a['id']}"):
+            b["_agent"] = name
+            balances.append(b)
+    # 2) mijoz (savdo nuqtasi) ma'lumotlari: mas'ul agent, hudud, turi
+    markets = {}
+    try:
+        for m in _lk_all(src, "market/market/"):
+            cid = (m.get("client") or {}).get("id") if isinstance(m.get("client"), dict) else None
+            markets[str(cid or m.get("id"))] = m
+    except SourceError as e:
+        log(f"[linko] market ro'yxati olinmadi: {e}")
+    today = datetime.now(TZ).date()
+    rows, sample = [], None
+    for b in balances:
+        if sample is None:
+            sample = {"balance": {k: v for k, v in b.items() if k != "_agent"}, "agent": b.get("_agent"),
+                      "market": markets.get(str(b.get("id")))}
+        cid = str(b.get("id") or "")
+        m = markets.get(cid) or {}
+        agent = b.get("_agent") or _lk_person(m.get("responsible_agent")) or "—"
+        due, day_exp = str(b.get("payment_deadline") or "")[:10], None
+        if due:
+            try:
+                day_exp = (datetime.strptime(due, "%Y-%m-%d").date() - today).days
+            except ValueError:
+                pass
+        curs = b.get("currencies") if isinstance(b.get("currencies"), list) else []
+        if not curs:
+            curs = [{"name": "SUM", "cash": b.get("total"), "bank": 0}]
+        for c in curs:
+            bal = num(c.get("cash")) + num(c.get("bank"))
             debt = -bal
-            if abs(debt) < 0.005:
+            if debt < 0.005:
                 continue
-            market = d.get("market") if isinstance(d.get("market"), dict) else {}
+            cname = str(c.get("name") or "").upper()
+            cur = "USD" if cname in ("USD", "$", "DOLLAR") else "UZS"
             rows.append({
-                "ext_id": str(_pick(d, "id") or _pick(market, "id") or ""), "order_no": "",
-                "client_id": str(_pick(market, "id") or _pick(d, "market_id", "client_id", "id") or ""),
-                "client": str(_pick(market, "name") or _pick(d, "market_name", "client_name", "name", "client")),
-                "firm": str(_pick(d, "description", "legal_name") or ""),
-                "agent": str(_pick(d, "responsible_agent", "agent", "agent_name", "responsible_agent_name") or "—"),
-                "currency": "UZS", "cur_raw": "", "debt": debt, "total": 0, "paid": 0,
-                "date": "", "due": "", "day_exp": None,
-                "phone": str(_pick(market, "phone") or _pick(d, "phone", "phone_number")),
-                "city": str(_pick(market, "zone") or _pick(d, "zone", "territory", "zone_name")),
-                "category": str(_pick(d, "type", "client_type") or ""), "price_type": "",
+                "ext_id": f"{cid}-{c.get('id') or cname}", "order_no": "",
+                "client_id": cid, "client": str(b.get("name") or m.get("name") or ""),
+                "firm": str(m.get("contact_name") or ""), "agent": agent,
+                "currency": cur, "cur_raw": cname, "debt": debt, "total": 0, "paid": 0,
+                "date": str(m.get("last_order_date") or "")[:10] if str(m.get("last_order_date") or "") > "2020-01-01" else "",
+                "due": due, "day_exp": day_exp,
+                "phone": str(m.get("phone") or m.get("phone_number") or ""),
+                "city": str(_pick(m, "border", "branch") or ""),
+                "category": str(_pick(m, "market_type") or ""), "price_type": "",
                 "client_balance": debt,
             })
-        nxt = j.get("next") if isinstance(j, dict) else None
-        if not nxt or not items:
-            break
-        page += 1
-        if page > 200:
-            break
     return rows, sample
 
 
