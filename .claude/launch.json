@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "agentlar-qarzdorligi", "runtimeExecutable": "python", "runtimeArgs": ["-u", "server.py"], "port": 8090 }
+  ]
+}
