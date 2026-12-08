@@ -6,7 +6,9 @@ Manbalar (faqat o'qish):
   * SalesDoc (rafiq.salesdoc.io, rafiqgarnier.salesdoc.io) — /clients/computation/AjaxIndex (buyurtmalar bo'yicha qarz)
   * Linko (app.linko.uz) — stats/client_balances_expanded_by_responsible_agent/ (mijoz balansi) yoki Excel import
 
-Kirish: akkaunt (admin / agent). Agent faqat o'ziga biriktirilgan agent nomlari bo'yicha mijozlarni ko'radi.
+Kirish: akkaunt (admin / agent / dostavshik). Agent faqat o'ziga biriktirilgan agent nomlari bo'yicha,
+dostavshik — tanlangan agentlar va hududlar bo'yicha mijozlarni ko'radi. Agent yig'gan to'lovlar
+"kutilmoqda" holatida turadi: admin tasdiqlaydi yoki saytda qarz kamayganda avtomatik tasdiqlanadi.
 Faqat Python standart kutubxonasi (Excel import uchun ixtiyoriy: openpyxl).
 """
 import base64
@@ -85,6 +87,15 @@ class DB:
             phone TEXT, city TEXT, category TEXT, price_type TEXT, client_balance REAL);
         CREATE INDEX IF NOT EXISTS debts_src_agent ON debts(source, agent);
         CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
+        CREATE TABLE IF NOT EXISTS user_cities(
+            user_id INTEGER NOT NULL, source TEXT NOT NULL, city TEXT NOT NULL,
+            PRIMARY KEY(user_id, source, city));
+        CREATE TABLE IF NOT EXISTS payments(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, source TEXT NOT NULL,
+            client_key TEXT NOT NULL, client TEXT, agent TEXT, currency TEXT NOT NULL, amount REAL NOT NULL,
+            note TEXT, status TEXT NOT NULL DEFAULT 'pending', debt_before REAL, created TEXT,
+            decided_by INTEGER, decided_at TEXT, decided_note TEXT);
+        CREATE INDEX IF NOT EXISTS payments_status ON payments(status, source);
         """)
         self.c.commit()
 
@@ -508,6 +519,139 @@ def store_rows(key, rows, sample=None):
                      "WHERE key=?", (now_s(), now_s(), len(rows),
                                      json.dumps(sample, ensure_ascii=False)[:20000] if sample else None, key))
         db.c.commit()
+    try:
+        match_payments(key)
+    except Exception:
+        traceback.print_exc()
+
+
+# ============================================================== to'lovlar (agent yig'gan pul)
+PAY_STATUSES = ("pending", "confirmed", "auto", "rejected")
+CKEY = "COALESCE(NULLIF(client_id, ''), client)"
+
+
+def client_debt(source, ck, cur):
+    r = db.one(f"SELECT COALESCE(SUM(debt), 0) AS s FROM debts WHERE source=? AND {CKEY}=? AND currency=? AND debt>0",
+               (source, ck, cur))
+    return r["s"] if r else 0
+
+
+def match_payments(source):
+    """Yangilangandan keyin: mijoz qarzi kiritilgan summaga kamaygan (yoki butunlay yo'qolgan) bo'lsa —
+    to'lov avtomatik tasdiqlanadi."""
+    pend = db.q("SELECT * FROM payments WHERE status='pending' AND source=? ORDER BY created, id", (source,))
+    groups = {}
+    for p in pend:
+        groups.setdefault((p["client_key"], p["currency"]), []).append(p)
+    eps = {"USD": 0.01}
+    for (ck, cur), ps in groups.items():
+        now_debt = client_debt(source, ck, cur)
+        e = eps.get(cur, 1)
+        used = 0.0   # shu safar tasdiqlangan (oldingi) to'lovlar — keyingilari uchun qarz kamayishidan ayiriladi
+        for p in ps:
+            drop = (p["debt_before"] or 0) - now_debt - used
+            if now_debt <= e or drop >= p["amount"] - e:
+                used += p["amount"]
+                db.x("UPDATE payments SET status='auto', decided_at=?, decided_note=? WHERE id=?",
+                     (now_s(), "Saytda mijoz qarzi yopildi" if now_debt <= e else
+                      f"Saytda qarz {fmt_money(p['amount'], cur)} ga kamaydi", p["id"]))
+                log(f"[pay] #{p['id']} {source}/{p['client']}: tizimda tasdiqlandi")
+            elif used:
+                # keyingi tekshiruvlar uchun: tasdiqlanganlar summasini boshlang'ich qarzdan chiqarib qo'yamiz
+                db.x("UPDATE payments SET debt_before=? WHERE id=?", ((p["debt_before"] or 0) - used, p["id"]))
+
+
+def fmt_money(v, cur):
+    return (f"${v:,.2f}" if cur == "USD" else f"{v:,.0f} so'm").replace(",", " ")
+
+
+def payments_list(u, qs):
+    days = 60
+    lim = (now() - timedelta(days=days)).strftime("%Y-%m-%d")
+    sql = ("SELECT p.*, u.full_name AS user_name, d.full_name AS decided_name, s.title AS source_title FROM payments p "
+           "LEFT JOIN users u ON u.id=p.user_id LEFT JOIN users d ON d.id=p.decided_by "
+           "LEFT JOIN sources s ON s.key=p.source WHERE (p.status='pending' OR p.created >= ?)")
+    args = [lim]
+    if u["role"] != "admin":
+        sql += " AND p.user_id=?"
+        args.append(u["id"])
+    rows = db.q(sql + " ORDER BY p.status<>'pending', p.created DESC LIMIT 1000", args)
+    return {"payments": rows, "wait_days": wait_days()}
+
+
+def wait_days():
+    try:
+        return max(1, int(float(setting("payment_wait_days", "3"))))
+    except ValueError:
+        return 3
+
+
+def pending_by_client():
+    """Har bir mijoz bo'yicha kutilayotgan summa (kim kiritganidan qat'i nazar)."""
+    out = {}
+    for p in db.q("SELECT source, client_key, currency, SUM(amount) AS s, COUNT(*) AS n FROM payments "
+                  "WHERE status='pending' GROUP BY source, client_key, currency"):
+        out[f"{p['source']}|{p['client_key']}|{p['currency']}"] = {"sum": p["s"], "n": p["n"]}
+    return out
+
+
+def payment_add(u, b):
+    source = str(b.get("source") or "")
+    ck = str(b.get("client_key") or "")
+    cur = "USD" if b.get("currency") == "USD" else "UZS"
+    note = str(b.get("note") or "").strip()[:300]
+    try:
+        amount = round(float(str(b.get("amount") or "").replace(" ", "").replace(",", ".")), 2)
+    except ValueError:
+        return 400, {"error": "Summani to'g'ri kiriting"}
+    if amount <= 0:
+        return 400, {"error": "Summa 0 dan katta bo'lsin"}
+    rows = db.q(f"SELECT * FROM debts WHERE source=? AND {CKEY}=? AND debt>0", (source, ck))
+    scope = user_scope(u)
+    rows_ok = [r for r in rows if in_scope(scope, r)]
+    if not rows_ok:
+        return 404, {"error": "Mijoz topilmadi yoki sizga biriktirilmagan"}
+    debt = sum(r["debt"] for r in rows if r["currency"] == cur)
+    if debt <= 0:
+        return 400, {"error": "Bu mijozda shu valyutada qarz yo'q"}
+    pend = db.one("SELECT COALESCE(SUM(amount), 0) AS s FROM payments WHERE status='pending' AND source=? "
+                  "AND client_key=? AND currency=?", (source, ck, cur))["s"]
+    left = debt - pend
+    if amount > left + (0.01 if cur == "USD" else 1):
+        return 400, {"error": f"Summa qarzdan ko'p. Qarz: {fmt_money(debt, cur)}"
+                              + (f", kutilayotgan: {fmt_money(pend, cur)}" if pend else "")}
+    r0 = rows_ok[0]
+    pid = db.x("INSERT INTO payments(user_id, source, client_key, client, agent, currency, amount, note, status, "
+               "debt_before, created) VALUES(?,?,?,?,?,?,?,?,'pending',?,?)",
+               (u["id"], source, ck, r0["client"], r0["agent"], cur, amount, note, debt, now_s())).lastrowid
+    log(f"[pay] #{pid} {u['username']} -> {source}/{r0['client']}: {fmt_money(amount, cur)}")
+    return 200, {"ok": True, "id": pid}
+
+
+def payment_cancel(u, b):
+    p = db.one("SELECT * FROM payments WHERE id=?", (b.get("id"),))
+    if not p or (p["user_id"] != u["id"] and u["role"] != "admin"):
+        return 404, {"error": "To'lov topilmadi"}
+    if p["status"] != "pending":
+        return 400, {"error": "Faqat kutilayotgan to'lovni bekor qilish mumkin"}
+    db.x("DELETE FROM payments WHERE id=?", (p["id"],))
+    return 200, {"ok": True}
+
+
+def payment_decide(u, b):
+    p = db.one("SELECT * FROM payments WHERE id=?", (b.get("id"),))
+    st = b.get("status")
+    if not p:
+        return 404, {"error": "To'lov topilmadi"}
+    if st not in ("confirmed", "rejected", "pending"):
+        return 400, {"error": "Holat noto'g'ri"}
+    if st == "pending":
+        db.x("UPDATE payments SET status='pending', decided_by=NULL, decided_at=NULL, decided_note=NULL WHERE id=?",
+             (p["id"],))
+    else:
+        db.x("UPDATE payments SET status=?, decided_by=?, decided_at=?, decided_note=? WHERE id=?",
+             (st, u["id"], now_s(), str(b.get("note") or "").strip()[:300], p["id"]))
+    return 200, {"ok": True}
 
 
 def sync_source(key):
@@ -593,11 +737,24 @@ def public_user(u):
     return {"id": u["id"], "username": u["username"], "full_name": u["full_name"], "role": u["role"]}
 
 
+ROLES = ("admin", "agent", "courier")
+
+
 def user_scope(u):
-    """Agent uchun ruxsat etilgan (source, agent) juftliklari; admin uchun None (hammasi)."""
+    """Admin uchun None (hammasi). Agent: biriktirilgan (source, agent) nomlari.
+    Dostavshik (courier): agentlar + hududlar (source, city) — ikkalasidan biriga tushsa ko'radi."""
     if u["role"] == "admin":
         return None
-    return {(r["source"], r["agent"]) for r in db.q("SELECT source, agent FROM user_agents WHERE user_id=?", (u["id"],))}
+    ags = {(r["source"], r["agent"]) for r in db.q("SELECT source, agent FROM user_agents WHERE user_id=?", (u["id"],))}
+    cities = set()
+    if u["role"] == "courier":
+        cities = {(r["source"], r["city"]) for r in db.q("SELECT source, city FROM user_cities WHERE user_id=?",
+                                                         (u["id"],))}
+    return {"agents": ags, "cities": cities}
+
+
+def in_scope(scope, r):
+    return scope is None or (r["source"], r["agent"]) in scope["agents"] or (r["source"], r["city"]) in scope["cities"]
 
 
 FAILS = {}
@@ -640,7 +797,7 @@ def api_debts(u, qs):
     rows = db.q("SELECT d.*, s.title AS source_title FROM debts d JOIN sources s ON s.key=d.source "
                 "WHERE d.debt > 0 ORDER BY d.client")
     if scope is not None:
-        rows = [r for r in rows if (r["source"], r["agent"]) in scope]
+        rows = [r for r in rows if in_scope(scope, r)]
     # agent akkaunt nomlarini biriktirish (admin uchun: qaysi foydalanuvchiga tegishli)
     owners = {}
     for r in db.q("SELECT ua.source, ua.agent, u.full_name, u.username FROM user_agents ua "
@@ -652,8 +809,12 @@ def api_debts(u, qs):
     apply_overdue(rows)
     srcs = db.q("SELECT key, kind, title, enabled, last_sync, last_ok, last_error, rows, overdue_days "
                 "FROM sources ORDER BY sort")
-    return {"rows": rows, "sources": srcs, "sync": dict(SYNC_STATE),
-            "scope_empty": scope is not None and not scope}
+    vis = {f"{r['source']}|{r['client_id'] or r['client']}" for r in rows}
+    pending = {k: v for k, v in pending_by_client().items() if k.rsplit("|", 1)[0] in vis}
+    return {"rows": rows, "sources": srcs, "sync": dict(SYNC_STATE), "pending": pending,
+            "pending_count": db.one("SELECT COUNT(*) AS n FROM payments WHERE status='pending'")["n"]
+            if u["role"] == "admin" else None,
+            "scope_empty": scope is not None and not scope["agents"] and not scope["cities"]}
 
 
 def admin_users():
@@ -661,8 +822,12 @@ def admin_users():
     links = {}
     for r in db.q("SELECT user_id, source, agent FROM user_agents"):
         links.setdefault(r["user_id"], []).append({"source": r["source"], "agent": r["agent"]})
+    cities = {}
+    for r in db.q("SELECT user_id, source, city FROM user_cities"):
+        cities.setdefault(r["user_id"], []).append({"source": r["source"], "city": r["city"]})
     for u in us:
         u["agents"] = links.get(u["id"], [])
+        u["cities"] = cities.get(u["id"], [])
     return {"users": us}
 
 
@@ -670,7 +835,7 @@ def admin_save_user(b, me):
     uid = b.get("id")
     username = str(b.get("username") or "").strip()
     full_name = str(b.get("full_name") or "").strip()
-    role = "admin" if b.get("role") == "admin" else "agent"
+    role = b.get("role") if b.get("role") in ROLES else "agent"
     pw = str(b.get("password") or "")
     active = 1 if b.get("active", True) else 0
     agents = b.get("agents") or []
@@ -705,10 +870,18 @@ def admin_save_user(b, me):
                    "VALUES(?,?,?,?,?,?,?)", (username, full_name, role, s, h, active, now_s())).lastrowid
     with db.lock:
         db.c.execute("DELETE FROM user_agents WHERE user_id=?", (uid,))
-        if role == "agent":
+        if role in ("agent", "courier"):
             db.c.executemany("INSERT OR IGNORE INTO user_agents(user_id, source, agent) VALUES(?,?,?)",
                              [(uid, str(a.get("source")), str(a.get("agent"))) for a in agents
                               if a.get("source") and a.get("agent")])
+        # hududlar faqat dostavshik uchun; "cities" yuborilmasa — avvalgisi saqlanadi
+        if role != "courier":
+            db.c.execute("DELETE FROM user_cities WHERE user_id=?", (uid,))
+        elif "cities" in b:
+            db.c.execute("DELETE FROM user_cities WHERE user_id=?", (uid,))
+            db.c.executemany("INSERT OR IGNORE INTO user_cities(user_id, source, city) VALUES(?,?,?)",
+                             [(uid, str(c.get("source")), str(c.get("city"))) for c in (b.get("cities") or [])
+                              if c.get("source") and c.get("city")])
         db.c.commit()
     return 200, {"ok": True, "id": uid}
 
@@ -718,6 +891,7 @@ def admin_delete_user(b, me):
     if uid == me["id"]:
         return 400, {"error": "O'zingizni o'chira olmaysiz"}
     db.x("DELETE FROM user_agents WHERE user_id=?", (uid,))
+    db.x("DELETE FROM user_cities WHERE user_id=?", (uid,))
     db.x("DELETE FROM sessions WHERE user_id=?", (uid,))
     db.x("DELETE FROM users WHERE id=?", (uid,))
     return 200, {"ok": True}
@@ -730,7 +904,8 @@ def admin_agents():
                  "SUM(CASE WHEN currency='USD' THEN debt ELSE 0 END) AS usd "
                  "FROM debts WHERE debt>0 GROUP BY source, agent ORDER BY source, agent")
     linked = {}
-    for r in db.q("SELECT ua.source, ua.agent, u.id, u.full_name FROM user_agents ua JOIN users u ON u.id=ua.user_id"):
+    for r in db.q("SELECT ua.source, ua.agent, u.id, u.full_name FROM user_agents ua JOIN users u ON u.id=ua.user_id "
+                  "WHERE u.role='agent'"):
         linked.setdefault((r["source"], r["agent"]), []).append({"id": r["id"], "full_name": r["full_name"]})
     seen = set()
     for n in names:
@@ -739,7 +914,15 @@ def admin_agents():
     for (s, a), us in linked.items():  # biriktirilgan, lekin hozir qarzi yo'q
         if (s, a) not in seen:
             names.append({"source": s, "agent": a, "clients": 0, "uzs": 0, "usd": 0, "users": us})
-    return {"agents": names}
+    cities = db.q("SELECT source, city, COUNT(DISTINCT client_id || client) AS clients, "
+                  "SUM(CASE WHEN currency='UZS' THEN debt ELSE 0 END) AS uzs, "
+                  "SUM(CASE WHEN currency='USD' THEN debt ELSE 0 END) AS usd "
+                  "FROM debts WHERE debt>0 AND COALESCE(city, '')<>'' GROUP BY source, city ORDER BY source, city")
+    seen = {(c["source"], c["city"]) for c in cities}
+    for r in db.q("SELECT DISTINCT source, city FROM user_cities"):
+        if (r["source"], r["city"]) not in seen:
+            cities.append({"source": r["source"], "city": r["city"], "clients": 0, "uzs": 0, "usd": 0})
+    return {"agents": names, "cities": cities}
 
 
 def admin_sources():
@@ -748,7 +931,8 @@ def admin_sources():
         s["has_password"] = bool(s.pop("password"))
         s["sample"] = s.get("sample")
         out.append(s)
-    return {"sources": out, "sync_minutes": int(float(setting("sync_minutes", "15"))), "sync": dict(SYNC_STATE)}
+    return {"sources": out, "sync_minutes": int(float(setting("sync_minutes", "15"))), "sync": dict(SYNC_STATE),
+            "payment_wait_days": wait_days()}
 
 
 def admin_save_source(b):
@@ -790,6 +974,7 @@ def admin_delete_source(b):
     key = b.get("key")
     db.x("DELETE FROM debts WHERE source=?", (key,))
     db.x("DELETE FROM user_agents WHERE source=?", (key,))
+    db.x("DELETE FROM user_cities WHERE source=?", (key,))
     db.x("DELETE FROM sources WHERE key=?", (key,))
     return 200, {"ok": True}
 
@@ -871,6 +1056,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(401, {"error": "Avval tizimga kiring"})
             if path == "/api/debts":
                 return self._send(200, api_debts(u, qs))
+            if path == "/api/payments":
+                return self._send(200, payments_list(u, qs))
             if path.startswith("/api/admin/"):
                 if u["role"] != "admin":
                     return self._send(403, {"error": "Faqat admin uchun"})
@@ -926,6 +1113,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 s, h = hash_pw(str(b["new"]))
                 db.x("UPDATE users SET pw_salt=?, pw_hash=? WHERE id=?", (s, h, u["id"]))
                 return self._send(200, {"ok": True})
+            if path == "/api/payments/add":
+                return self._send(*payment_add(u, b))
+            if path == "/api/payments/cancel":
+                return self._send(*payment_cancel(u, b))
             if not path.startswith("/api/admin/"):
                 return self._send(404, {"error": "Topilmadi"})
             if u["role"] != "admin":
@@ -948,9 +1139,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(*admin_import(b))
                 except SourceError as e:
                     return self._send(400, {"error": str(e)})
+            if path == "/api/admin/payments/decide":
+                return self._send(*payment_decide(u, b))
             if path == "/api/admin/settings":
                 m = int(float(b.get("sync_minutes") or 15))
                 set_setting("sync_minutes", max(2, min(m, 1440)))
+                if "payment_wait_days" in b:
+                    set_setting("payment_wait_days", max(1, min(int(float(b.get("payment_wait_days") or 3)), 60)))
                 return self._send(200, {"ok": True})
             return self._send(404, {"error": "Topilmadi"})
         except Exception as e:

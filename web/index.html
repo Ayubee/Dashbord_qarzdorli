@@ -195,6 +195,11 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
 .agent-pick label:hover { background: var(--surface-2); }
 .agent-pick .sugg { font-size: 11px; color: var(--accent-strong); margin-left: 6px; }
 .agent-pick .taken { font-size: 11px; color: var(--text-muted); margin-left: 6px; }
+.pend { display: block; font-size: 11px; font-weight: 500; color: var(--text-secondary); white-space: nowrap; }
+.pay-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; }
+.mc-orders .pay-bar { padding: 8px 0 2px; }
+.pay-cl { padding: 8px 10px; background: var(--surface-2); border-radius: 8px; }
+.pay-act { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* --- telefon: mijoz kartochkalari (jadval o'rniga) --- */
 .cards, .msort { display: none; }
@@ -317,10 +322,19 @@ body { overflow-x: clip; }
     </div></div>
 
     <div id="scopeEmpty" class="card hidden"><div class="empty">
-      Sizning akkauntingizga hali agent nomi biriktirilmagan.<br>Admin "Admin panel → Akkauntlar" bo'limida biriktirishi kerak.
+      Sizning akkauntingizga hali agent nomi yoki hudud biriktirilmagan.<br>Admin "Admin panel → Akkauntlar" bo'limida biriktirishi kerak.
     </div></div>
 
     <div class="kpis" id="kpis"></div>
+
+    <div class="card hidden" id="payCard">
+      <div class="card-h"><h2>To'lovlar</h2><span class="muted small" id="payCount"></span><div class="spacer"></div>
+        <div class="seg" id="payFlt"><button data-f="pending" class="on">Kutilmoqda</button><button data-f="all">Hammasi</button></div></div>
+      <div class="card-b" style="padding:12px 0 0"><div class="tbl-wrap"><table class="tbl stack">
+        <thead><tr><th class="nosort">Sana</th><th class="nosort">Mijoz</th><th class="nosort payWho">Kiritgan</th>
+          <th class="nosort num">Summa</th><th class="nosort">Holat</th><th class="nosort"></th></tr></thead>
+        <tbody id="payBody"></tbody></table></div></div>
+    </div>
 
     <div class="card" id="chartCard">
       <div class="card-h"><h2 id="chartTitle">Agentlar bo'yicha qarz</h2><div class="spacer"></div>
@@ -372,7 +386,7 @@ body { overflow-x: clip; }
         <button class="btn primary sm" id="addUserBtn">+ Akkaunt qo'shish</button></div>
       <div class="card-b" style="padding:12px 0 0"><div class="tbl-wrap"><table class="tbl stack">
         <thead><tr><th class="nosort">F.I.Sh</th><th class="nosort">Login</th><th class="nosort">Rol</th>
-          <th class="nosort">Biriktirilgan agent nomlari</th><th class="nosort hide-m">Oxirgi kirish</th><th class="nosort"></th></tr></thead>
+          <th class="nosort">Biriktirilgan agentlar / hududlar</th><th class="nosort hide-m">Oxirgi kirish</th><th class="nosort"></th></tr></thead>
         <tbody id="usersBody"></tbody></table></div></div>
     </section>
 
@@ -409,6 +423,8 @@ body { overflow-x: clip; }
       <div class="card-b" style="display:flex;flex-direction:column;gap:12px;max-width:420px">
         <label class="fld">Avtomatik yangilash oralig'i (daqiqa)
           <input class="inp" id="syncMin" type="number" min="2" max="1440"></label>
+        <label class="fld">Agent kiritgan to'lov necha kun ichida tasdiqlanmasa "Kechikmoqda" deb belgilansin
+          <input class="inp" id="payWait" type="number" min="1" max="60"></label>
         <div><button class="btn primary" id="saveSetBtn">Saqlash</button> <span id="setMsg" class="ok-msg"></span></div>
       </div>
     </section>
@@ -460,7 +476,8 @@ async function api(path, body) {
 }
 
 const S = { user: null, rows: [], sources: [], clients: [], sort: {k: "uzs", dir: -1}, shown: 100, open: new Set(),
-  chartCur: "UZS", adminTab: "users", users: [], agents: [] };
+  chartCur: "UZS", adminTab: "users", users: [], agents: [], cities: [], pending: {}, payments: [], payFlt: "pending", waitDays: 3 };
+const ROLE_NAME = {admin: "Admin", agent: "Agent", courier: "Dostavshik"};
 
 /* ================= Kirish ================= */
 let setupMode = false;
@@ -491,10 +508,10 @@ function startApp(user) {
   S.user = user;
   $("#authView").classList.add("hidden"); $("#appView").classList.remove("hidden");
   $("#whoName").textContent = user.full_name || user.username;
-  $("#whoRole").textContent = user.role === "admin" ? "Admin" : "Agent";
+  $("#whoRole").textContent = ROLE_NAME[user.role] || user.role;
   const isAdmin = user.role === "admin";
   $("#adminTabBtn").classList.toggle("hidden", !isAdmin);
-  $("#chartTitle").textContent = isAdmin ? "Agentlar bo'yicha qarz" : "Manbalar bo'yicha qarz";
+  $("#chartTitle").textContent = user.role !== "agent" ? "Agentlar bo'yicha qarz" : "Manbalar bo'yicha qarz";
   setTab("dash"); loadDebts();
 }
 
@@ -511,7 +528,8 @@ $$(".tabs button").forEach(b => b.onclick = () => setTab(b.dataset.tab));
 async function loadDebts() {
   try {
     const j = await api("/api/debts");
-    S.rows = j.rows; S.sources = j.sources;
+    S.rows = j.rows; S.sources = j.sources; S.pending = j.pending || {};
+    loadPayments();
     $("#scopeEmpty").classList.toggle("hidden", !j.scope_empty);
     renderSyncChip(j.sources, j.sync);
     fillFilters(); renderDash();
@@ -550,8 +568,9 @@ function groupClients(rows) {
   for (const r of rows) {
     const k = r.source + "|" + (r.client_id || r.client) + "|" + r.agent;
     let c = m.get(k);
-    if (!c) { c = {key: k, client: r.client, firm: r.firm, agent: agentLabel(r), source: r.source, city: r.city, phone: r.phone,
-      uzs: 0, usd: 0, orders: [], overdue: null, odUZS: 0, odUSD: 0}; m.set(k, c); }
+    if (!c) { const ck = r.client_id || r.client, pd = cur => (S.pending[r.source + "|" + ck + "|" + cur] || {}).sum || 0;
+      c = {key: k, ck, client: r.client, firm: r.firm, agent: agentLabel(r), source: r.source, city: r.city, phone: r.phone,
+      uzs: 0, usd: 0, orders: [], overdue: null, odUZS: 0, odUSD: 0, pUZS: pd("UZS"), pUSD: pd("USD")}; m.set(k, c); }
     if (r.currency === "USD") c.usd += r.debt; else c.uzs += r.debt;
     c.orders.push(r);
     if (!c.phone && r.phone) c.phone = r.phone;
@@ -573,16 +592,17 @@ function renderKpis(rows) {
     if (r.currency === "USD") usd += r.debt; else uzs += r.debt;
     if (r.day_exp != null && r.day_exp < 0) { if (r.currency === "USD") odD += r.debt; else odU += r.debt; odClients.add(r.source + r.client_id + r.agent); }
   }
+  let pU = 0; for (const c of S.clients) pU += c.pUZS;
   const tile = (lbl, val, sub, cls = "", ico = "") =>
     `<div class="card kpi ${cls}"><div class="lbl">${ico}${lbl}</div><div class="val" title="${esc(val.replace(/<[^>]+>/g, ""))}">${val}</div><div class="sub">${sub}</div></div>`;
   $("#kpis").innerHTML =
-    tile("Jami qarz, so'm", fmtUZS(uzs), rows.filter(r => r.currency !== "USD").length + " ta yozuv") +
+    tile("Jami qarz, so'm", fmtUZS(uzs), rows.filter(r => r.currency !== "USD").length + " ta yozuv" + (pU ? " · ⏳ " + fmtShort(pU) + " kutilmoqda" : "")) +
     tile("Jami qarz, dollar", "$" + fmtUSD(usd), rows.filter(r => r.currency === "USD").length + " ta yozuv") +
     tile("Qarzdor mijozlar", S.clients.length.toLocaleString("ru-RU"), new Set(rows.map(r => agentLabel(r))).size + " ta agent") +
     tile("Muddati o'tgan qarz", fmtUZS(odU) + "<span class=\"unit\"> so'm</span>", (odD ? "$" + fmtUSD(odD) + " · " : "") + odClients.size + " ta mijoz", odU || odD ? "crit" : "", odU || odD ? ICON_CRIT : "");
 }
 function renderBars(rows) {
-  const isAdmin = S.user.role === "admin";
+  const isAdmin = S.user.role !== "agent";
   const cur = S.chartCur, keyOf = r => isAdmin ? agentLabel(r) : srcTitle(r.source);
   const m = new Map();
   for (const r of rows) {
@@ -652,16 +672,17 @@ function renderTable() {
       <td class="hide-m">${esc(c.city)}</td>
       <td class="hide-m">${c.phone ? `<a href="tel:${tel(c)}" onclick="event.stopPropagation()">${esc(c.phone)}</a>` : ""}</td>
       <td class="num hide-m hide-t">${c.orders.length}</td>
-      <td class="num">${c.uzs ? fmtUZS(c.uzs) : '<span class="muted">—</span>'}</td>
-      <td class="num ${hasUSD ? "" : "hidden"}">${c.usd ? fmtUSD(c.usd) : '<span class="muted">—</span>'}</td>
+      <td class="num">${c.uzs ? fmtUZS(c.uzs) : '<span class="muted">—</span>'}${c.pUZS ? `<span class="pend">⏳ ${fmtUZS(c.pUZS)}</span>` : ""}</td>
+      <td class="num ${hasUSD ? "" : "hidden"}">${c.usd ? fmtUSD(c.usd) : '<span class="muted">—</span>'}${c.pUSD ? `<span class="pend">⏳ ${fmtUSD(c.pUSD)}</span>` : ""}</td>
       <td>${overdueBadge(c.overdue)}</td></tr>`;
-    if (open) h += `<tr class="sub"><td colspan="9">${ordersTable(c)}</td></tr>`;
+    if (open) h += `<tr class="sub"><td colspan="9">${payBar(c)}${ordersTable(c)}</td></tr>`;
     return h;
   }).join("");
   // telefon uchun kartochkalar
   $("#cards").innerHTML = page.map(c => {
     const open = S.open.has(c.key);
-    const amt = [c.uzs ? fmtUZS(c.uzs) + " so'm" : "", c.usd ? "$" + fmtUSD(c.usd) : ""].filter(Boolean).map(x => `<span>${x}</span>`).join("");
+    const amt = [c.uzs ? fmtUZS(c.uzs) + " so'm" : "", c.usd ? "$" + fmtUSD(c.usd) : ""].filter(Boolean).map(x => `<span>${x}</span>`).join("") +
+      (c.pUZS ? `<span class="pend">⏳ ${fmtUZS(c.pUZS)} kutilmoqda</span>` : "") + (c.pUSD ? `<span class="pend">⏳ $${fmtUSD(c.pUSD)} kutilmoqda</span>` : "");
     const meta = [c.city, showAgent ? c.agent : "", srcTitle(c.source)].filter(Boolean).map(esc).join(" · ");
     return `<div class="mcard ${open ? "open" : ""}" data-k="${esc(c.key)}">
       <div class="mc-top"><div class="mc-name"><b>${esc(c.client)}</b>${c.firm ? `<div class="muted small">${esc(c.firm)}</div>` : ""}</div>
@@ -669,14 +690,98 @@ function renderTable() {
       <div class="mc-meta">${meta}</div>
       <div class="mc-bot">${c.overdue == null ? "" : overdueBadge(c.overdue)}${c.orders.length > 1 ? `<span class="muted small">${c.orders.length} ta buyurtma</span>` : ""}
         ${c.phone ? `<a class="btn sm mc-call" href="tel:${tel(c)}" onclick="event.stopPropagation()">${ICON_PHONE}${esc(c.phone)}</a>` : ""}</div>
-      ${open ? `<div class="mc-orders">${ordersMobile(c)}</div>` : ""}</div>`;
+      ${open ? `<div class="mc-orders">${payBar(c)}${ordersMobile(c)}</div>` : ""}</div>`;
   }).join("");
   $("#moreWrap").classList.toggle("hidden", list.length <= S.shown);
   $("#moreBtn").textContent = `Yana ko'rsatish (${list.length - S.shown} ta qoldi)`;
   const toggle = el => { const k = el.dataset.k; S.open.has(k) ? S.open.delete(k) : S.open.add(k); renderTable(); };
   $$("#tbl tr.cl").forEach(tr => tr.onclick = () => toggle(tr));
   $$("#cards .mcard").forEach(el => el.onclick = () => toggle(el));
+  $$("[data-pay]").forEach(b => b.onclick = e => { e.stopPropagation(); payForm(S.clients.find(x => x.key === b.dataset.pay)); });
 }
+
+/* ================= To'lovlar ================= */
+function payBar(c) {
+  const p = [c.pUZS ? fmtUZS(c.pUZS) + " so'm" : "", c.pUSD ? "$" + fmtUSD(c.pUSD) : ""].filter(Boolean).join(" + ");
+  return `<div class="pay-bar"><button class="btn sm primary" data-pay="${esc(c.key)}">To'lov oldim</button>
+    ${p ? `<span class="badge warn">⏳ Kutilmoqda: ${p}</span>` : ""}</div>`;
+}
+function payForm(c) {
+  if (!c) return;
+  const curs = [c.uzs > 0 && "UZS", c.usd > 0 && "USD"].filter(Boolean);
+  const debt = cur => cur === "USD" ? c.usd : c.uzs, pend = cur => cur === "USD" ? c.pUSD : c.pUZS;
+  const left = cur => Math.max(0, debt(cur) - pend(cur));
+  const f = cur => cur === "USD" ? v => "$" + fmtUSD(v) : v => fmtUZS(v) + " so'm";
+  openModal("To'lov oldim", `
+    <div class="pay-cl"><b>${esc(c.client)}</b>${c.firm ? ` <span class="muted">· ${esc(c.firm)}</span>` : ""}
+      <div class="muted small">${esc(srcTitle(c.source))} · ${esc(c.agent)}${c.city ? " · " + esc(c.city) : ""}</div></div>
+    <div class="grid2">
+      <label class="fld">Valyuta<select class="inp" id="pyCur">${curs.map(x => `<option value="${x}">${x === "USD" ? "Dollar ($)" : "So'm"}</option>`).join("")}</select></label>
+      <label class="fld">Summa<span class="pw-row"><input class="inp" id="pyAmt" inputmode="decimal" autocomplete="off" placeholder="0">
+        <button class="btn" type="button" id="pyAll" title="Qolgan qarzning hammasi">Hammasi</button></span></label>
+    </div>
+    <div class="small muted" id="pyInfo"></div>
+    <label class="fld">Izoh (ixtiyoriy)<input class="inp" id="pyNote" maxlength="300" placeholder="Masalan: naqd, karta, chek raqami…"></label>
+    <div class="note">To'lov "Kutilmoqda" holatida turadi. Admin "Qabul qildim" desa yoki saytda (SalesDoc / Linko) mijoz qarzi shu summaga kamaysa — avtomatik tasdiqlanadi.</div>`,
+    async () => {
+      const amt = parseFloat($("#pyAmt").value.replace(/\s/g, "").replace(",", "."));
+      if (!(amt > 0)) throw new Error("Summani kiriting");
+      await api("/api/payments/add", {source: c.source, client_key: c.ck, currency: $("#pyCur").value, amount: amt, note: $("#pyNote").value});
+      S.payFlt = "pending"; await loadDebts();
+    }, "Saqlash");
+  const info = () => { const cur = $("#pyCur").value, F = f(cur);
+    $("#pyInfo").textContent = "Qarz: " + F(debt(cur)) + (pend(cur) ? " · kutilmoqda: " + F(pend(cur)) + " · qolgan: " + F(left(cur)) : ""); };
+  $("#pyCur").onchange = info; info();
+  $("#pyAll").onclick = () => { const cur = $("#pyCur").value, v = left(cur); $("#pyAmt").value = cur === "USD" ? v.toFixed(2) : String(Math.round(v)); };
+  $("#pyAmt").oninput = () => { const el = $("#pyAmt"); if ($("#pyCur").value === "USD") return;
+    const d = el.value.replace(/\D/g, ""); el.value = d ? (+d).toLocaleString("ru-RU").replace(/\s/g, " ") : ""; };
+}
+async function loadPayments() {
+  try { const j = await api("/api/payments"); S.payments = j.payments; S.waitDays = j.wait_days; renderPayments(); } catch (e) { console.error(e); }
+}
+function payAge(p) { return Math.floor((Date.now() - new Date(p.created.replace(" ", "T") + "+05:00")) / 864e5); }
+function payStatus(p) {
+  if (p.status === "pending") { const a = payAge(p);
+    return a >= S.waitDays ? `<span class="badge crit">${ICON_CRIT}Kechikmoqda · ${a} kun</span>` : '<span class="badge warn">⏳ Kutilmoqda</span>'; }
+  if (p.status === "confirmed") return '<span class="badge good">✓ Qabul qilindi</span>';
+  if (p.status === "auto") return '<span class="badge good">✓ Tizimda tasdiqlandi</span>';
+  return '<span class="badge crit">✕ Rad etildi</span>';
+}
+function renderPayments() {
+  const isAdmin = S.user.role === "admin", all = S.payments;
+  const pend = all.filter(p => p.status === "pending");
+  const list = S.payFlt === "pending" ? pend : all;
+  $("#payCard").classList.toggle("hidden", !all.length);
+  $$("#payFlt button").forEach(b => b.classList.toggle("on", b.dataset.f === S.payFlt));
+  const sum = cur => pend.filter(p => p.currency === cur).reduce((s, p) => s + p.amount, 0);
+  $("#payCount").textContent = pend.length ? `· ${pend.length} ta kutilmoqda: ${fmtUZS(sum("UZS"))} so'm${sum("USD") ? " · $" + fmtUSD(sum("USD")) : ""}` : "";
+  $$(".payWho").forEach(el => el.classList.toggle("hidden", !isAdmin));
+  $("#payBody").innerHTML = list.map(p => {
+    const F = p.currency === "USD" ? v => "$" + fmtUSD(v) : v => fmtUZS(v) + " so'm";
+    const mine = p.user_id === S.user.id;
+    let act = "";
+    if (p.status === "pending") act = (isAdmin ? `<button class="btn sm primary" data-pok="${p.id}">Qabul qildim</button><button class="btn sm danger" data-prej="${p.id}">Rad etish</button>` : "") +
+      (mine ? `<button class="btn sm" data-pcan="${p.id}">Bekor qilish</button>` : "");
+    else if (isAdmin) act = `<button class="btn sm" data-pback="${p.id}" title="Qaytadan kutilmoqda holatiga">Qaytarish</button>`;
+    const dec = [p.decided_name, p.decided_note].filter(Boolean).join(": ");
+    return `<tr><td data-l="Sana" class="small">${fmtDate(p.created)} ${p.created.slice(11, 16)}</td>
+      <td><b>${esc(p.client)}</b><div class="muted small">${esc(p.source_title || p.source)} · ${esc(p.agent)}${p.note ? " · " + esc(p.note) : ""}</div></td>
+      <td data-l="Kiritgan" class="${isAdmin ? "" : "hidden"}">${esc(p.user_name || "—")}</td>
+      <td class="num" data-l="Summa"><b>${F(p.amount)}</b></td>
+      <td>${payStatus(p)}${dec ? `<div class="muted small">${esc(dec)}</div>` : ""}</td>
+      <td><div class="pay-act">${act}</div></td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="empty">${S.payFlt === "pending" ? "Kutilayotgan to'lov yo'q" : "To'lovlar yo'q"}</td></tr>`;
+  const go = async (path, body) => { try { await api(path, body); await loadDebts(); } catch (e) { alert(e.message); } };
+  $$("[data-pok]").forEach(b => b.onclick = () => go("/api/admin/payments/decide", {id: +b.dataset.pok, status: "confirmed"}));
+  $$("[data-pback]").forEach(b => b.onclick = () => go("/api/admin/payments/decide", {id: +b.dataset.pback, status: "pending"}));
+  $$("[data-pcan]").forEach(b => b.onclick = () => openModal("To'lovni bekor qilish", "<p>Kiritilgan to'lov o'chiriladi. Davom etasizmi?</p>",
+    async () => { await api("/api/payments/cancel", {id: +b.dataset.pcan}); await loadDebts(); }, "Bekor qilish"));
+  $$("[data-prej]").forEach(b => b.onclick = () => { const p = all.find(x => x.id === +b.dataset.prej);
+    openModal("To'lovni rad etish", `<p><b>${esc(p.client)}</b> — ${esc(p.user_name || "")}</p>
+      <label class="fld">Sabab (ixtiyoriy)<input class="inp" id="rjNote" maxlength="300" placeholder="Masalan: pul topshirilmadi"></label>`,
+      async () => { await api("/api/admin/payments/decide", {id: p.id, status: "rejected", note: $("#rjNote").value}); await loadDebts(); }, "Rad etish"); });
+}
+$$("#payFlt button").forEach(b => b.onclick = () => { S.payFlt = b.dataset.f; renderPayments(); });
 function ordersMobile(c) {
   if (!c.orders.some(o => o.order_no || o.date)) return '<div class="muted small" style="padding-top:8px">Mijoz balansi bo\'yicha (buyurtmalarga bo\'linmagan).</div>';
   return c.orders.slice().sort((a, b) => (a.date || "").localeCompare(b.date || "")).map(o => {
@@ -746,13 +851,16 @@ $$("#adminTabs button").forEach(b => b.onclick = () => setAdminTab(b.dataset.a))
 
 async function loadUsers() {
   const [u, a] = await Promise.all([api("/api/admin/users"), api("/api/admin/agents")]);
-  S.users = u.users; S.agents = a.agents;
+  S.users = u.users; S.agents = a.agents; S.cities = a.cities || [];
   if (!S.sources.length) { const d = await api("/api/debts"); S.sources = d.sources; }
   $("#usersBody").innerHTML = S.users.map(x => `<tr>
     <td><b>${esc(x.full_name)}</b>${x.active ? "" : ' <span class="badge crit">o\'chirilgan</span>'}</td>
     <td data-l="Login">${esc(x.username)}</td>
-    <td>${x.role === "admin" ? '<span class="badge good">Admin</span>' : '<span class="badge src">Agent</span>'}</td>
-    <td class="small">${x.role === "admin" ? '<span class="muted">Hamma ma\'lumotni ko\'radi</span>' : x.agents.length ? x.agents.map(a => `<span class="badge src" style="margin:1px">${esc(srcTitle(a.source))}: ${esc(a.agent)}</span>`).join(" ") : '<span class="badge warn">Biriktirilmagan</span>'}</td>
+    <td>${x.role === "admin" ? '<span class="badge good">Admin</span>' : `<span class="badge src">${ROLE_NAME[x.role] || x.role}</span>`}</td>
+    <td class="small">${x.role === "admin" ? '<span class="muted">Hamma ma\'lumotni ko\'radi</span>' : x.agents.length || x.cities.length
+      ? x.agents.map(a => `<span class="badge src" style="margin:1px">${esc(srcTitle(a.source))}: ${esc(a.agent)}</span>`).join(" ") + " " +
+        x.cities.map(c => `<span class="badge warn" style="margin:1px">📍 ${esc(srcTitle(c.source))}: ${esc(c.city)}</span>`).join(" ")
+      : '<span class="badge warn">Biriktirilmagan</span>'}</td>
     <td class="hide-m small muted">${x.last_login ? fmtDate(x.last_login) + " " + x.last_login.slice(11, 16) : "—"}</td>
     <td style="white-space:nowrap"><button class="btn sm" data-edit="${x.id}">Tahrirlash</button>
       ${x.id !== S.user.id ? `<button class="btn sm danger" data-del="${x.id}">O'chirish</button>` : ""}</td></tr>`).join("") ||
@@ -776,8 +884,20 @@ function nameScore(full, agent) {
   return s;
 }
 function userForm(u) {
-  const isNew = !u; u = u || {role: "agent", active: 1, agents: []};
+  const isNew = !u; u = u || {role: "agent", active: 1, agents: [], cities: []};
   const picked = new Set(u.agents.map(a => a.source + "\u0001" + a.agent));
+  const pickedC = new Set((u.cities || []).map(c => c.source + "\u0001" + c.city));
+  const citySrc = {};
+  for (const c of S.cities) (citySrc[c.source] = citySrc[c.source] || []).push(c);
+  const cityHtml = () => {
+    const flt = ($("#uCtQ") ? $("#uCtQ").value : "").toLowerCase(), keys = Object.keys(citySrc);
+    if (!keys.length) return '<div class="empty small">Hududlar hali yo\'q — manbalar yangilangach paydo bo\'ladi.</div>';
+    return keys.map(src => `<div class="grp">${esc(srcTitle(src))}</div>` + citySrc[src]
+      .filter(c => !flt || c.city.toLowerCase().includes(flt) || pickedC.has(src + "\u0001" + c.city))
+      .map(c => { const k = src + "\u0001" + c.city;
+        return `<label><input type="checkbox" data-ct="${esc(k)}" ${pickedC.has(k) ? "checked" : ""}><span>${esc(c.city)}</span>
+          <span class="small muted num">${c.clients} mijoz · ${fmtShort(c.uzs)}${c.usd ? " · $" + fmtShort(c.usd) : ""}</span></label>`; }).join("")).join("");
+  };
   const bySrc = {};
   for (const a of S.agents) (bySrc[a.source] = bySrc[a.source] || []).push(a);
   const pickHtml = () => {
@@ -800,20 +920,26 @@ function userForm(u) {
       <label class="fld">${isNew ? "Parol (kamida 6 belgi)" : "Yangi parol (o'zgartirmasangiz bo'sh qoldiring)"}
         <span class="pw-row"><input class="inp" id="uPass" type="text" autocomplete="new-password" spellcheck="false">
           <button class="btn" type="button" id="uGen" title="Tasodifiy parol yaratish">Generatsiya</button></span></label>
-      <label class="fld">Rol<select class="inp" id="uRole"><option value="agent">Agent — faqat o'z mijozlarini ko'radi</option><option value="admin">Admin — hammasini ko'radi va boshqaradi</option></select></label>
+      <label class="fld">Rol<select class="inp" id="uRole"><option value="agent">Agent — faqat o'z mijozlarini ko'radi</option><option value="courier">Dostavshik — bir nechta agent va hudud</option><option value="admin">Admin — hammasini ko'radi va boshqaradi</option></select></label>
     </div>
     <label class="chk"><input type="checkbox" id="uActive" ${u.active ? "checked" : ""}> Akkaunt faol</label>
     <div id="uAgWrap">
       <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
-        <b style="font-size:13px;flex:1">Saytlardagi agent nomlari (bu akkaunt shu nomlar bo'yicha mijozlarni ko'radi)</b>
+        <b style="font-size:13px;flex:1" id="uAgTitle">Saytlardagi agent nomlari (bu akkaunt shu nomlar bo'yicha mijozlarni ko'radi)</b>
         <button class="btn sm" type="button" id="uSugg">Moslarini belgilash</button></div>
       <input class="inp" id="uAgQ" placeholder="Agent nomini qidirish…" style="width:100%;margin-bottom:6px">
       <div class="agent-pick" id="uPick"></div>
+    </div>
+    <div id="uCtWrap">
+      <b style="font-size:13px;display:block;margin-bottom:6px">Hududlar (shu hududlardagi hamma mijozlar ko'rinadi)</b>
+      <input class="inp" id="uCtQ" placeholder="Hudud nomini qidirish…" style="width:100%;margin-bottom:6px">
+      <div class="agent-pick" id="uCtPick"></div>
     </div>`, async () => {
       const agents = [...picked].map(k => { const [source, agent] = k.split("\u0001"); return {source, agent}; });
+      const cities = [...pickedC].map(k => { const [source, city] = k.split("\u0001"); return {source, city}; });
       const login = $("#uLogin").value.trim(), pass = $("#uPass").value, full = $("#uFull").value.trim();
       await api("/api/admin/users/save", {id: u.id, full_name: full, username: login,
-        password: pass, role: $("#uRole").value, active: $("#uActive").checked, agents});
+        password: pass, role: $("#uRole").value, active: $("#uActive").checked, agents, cities});
       loadUsers();
       if (pass) setTimeout(() => showCredentials(full, login, pass, isNew), 0);
     });
@@ -822,8 +948,14 @@ function userForm(u) {
   $("#uRole").value = u.role;
   const redraw = () => { $("#uPick").innerHTML = pickHtml();
     $$("#uPick input[data-ag]").forEach(c => c.onchange = () => { c.checked ? picked.add(c.dataset.ag) : picked.delete(c.dataset.ag); }); };
-  const roleUi = () => $("#uAgWrap").classList.toggle("hidden", $("#uRole").value !== "agent");
-  $("#uRole").onchange = roleUi; roleUi(); redraw();
+  const redrawC = () => { $("#uCtPick").innerHTML = cityHtml();
+    $$("#uCtPick input[data-ct]").forEach(c => c.onchange = () => { c.checked ? pickedC.add(c.dataset.ct) : pickedC.delete(c.dataset.ct); }); };
+  const roleUi = () => { const r = $("#uRole").value;
+    $("#uAgWrap").classList.toggle("hidden", r === "admin"); $("#uCtWrap").classList.toggle("hidden", r !== "courier");
+    $("#uSugg").classList.toggle("hidden", r !== "agent");
+    $("#uAgTitle").textContent = r === "courier" ? "Agentlar (shu agentlarning hamma mijozlari ko'rinadi)" : "Saytlardagi agent nomlari (bu akkaunt shu nomlar bo'yicha mijozlarni ko'radi)"; };
+  $("#uRole").onchange = roleUi; roleUi(); redraw(); redrawC();
+  $("#uCtQ").oninput = redrawC;
   $("#uAgQ").oninput = redraw; $("#uFull").oninput = redraw;
   $("#uSugg").onclick = () => { const full = $("#uFull").value;
     for (const a of S.agents) if (nameScore(full, a.agent) >= 2 && !a.users.some(x => x.id !== u.id)) picked.add(a.source + "\u0001" + a.agent);
@@ -853,7 +985,7 @@ function showCredentials(full, login, pass, isNew) {
 
 async function loadAgents() {
   const [a, u] = await Promise.all([api("/api/admin/agents"), api("/api/admin/users")]);
-  S.agents = a.agents; S.users = u.users;
+  S.agents = a.agents; S.cities = a.cities || []; S.users = u.users;
   const srcSel = $("#agSrc"), cur = srcSel.value;
   srcSel.innerHTML = '<option value="">Barcha manbalar</option>' + [...new Set(S.agents.map(x => x.source))]
     .map(k => `<option value="${esc(k)}">${esc(srcTitle(k))}</option>`).join("");
@@ -954,8 +1086,8 @@ $("#addSrcBtn").onclick = () => openModal("Yangi manba", `
   </div>`, async () => { await api("/api/admin/sources/save", {key: $("#nsKey").value.trim().toLowerCase(), kind: $("#nsKind").value,
     title: $("#nsTitle").value, host: $("#nsHost").value, enabled: true}); loadSources(); });
 
-async function loadSettings() { const j = await api("/api/admin/sources"); $("#syncMin").value = j.sync_minutes; $("#setMsg").textContent = ""; }
-$("#saveSetBtn").onclick = async () => { try { await api("/api/admin/settings", {sync_minutes: +$("#syncMin").value}); $("#setMsg").textContent = "Saqlandi ✓"; }
+async function loadSettings() { const j = await api("/api/admin/sources"); $("#syncMin").value = j.sync_minutes; $("#payWait").value = j.payment_wait_days; $("#setMsg").textContent = ""; }
+$("#saveSetBtn").onclick = async () => { try { await api("/api/admin/settings", {sync_minutes: +$("#syncMin").value, payment_wait_days: +$("#payWait").value}); $("#setMsg").textContent = "Saqlandi ✓"; }
   catch (e) { $("#setMsg").textContent = e.message; } };
 
 /* ================= Boshlash ================= */
