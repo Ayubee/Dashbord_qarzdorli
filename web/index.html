@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agentlar qarzdorligi</title>
+<script>
+(function () {
+  var t = null; try { t = localStorage.getItem("aq_theme"); } catch (e) {}
+  if (t !== "light" && t !== "dark") t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
 <style>
 :root {
   color-scheme: light;
@@ -16,8 +23,7 @@
   --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
   --radius: 10px;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
+:root[data-theme="dark"] {
     color-scheme: dark;
     --bg: #111213; --surface-1: #191919; --surface-2: #202122; --border: #2e3033; --border-strong: #3d4044;
     --text-primary: #efefef; --text-secondary: #a8adb4; --text-muted: #7d838b;
@@ -25,7 +31,6 @@
     --series-1: #338ced; --series-1-soft: #1d3550;
     --good-text: #3fcf55; --critical-text: #f07576; --critical-soft: #3a1c1c; --warning-soft: #3a2f12; --good-soft: #173a1d;
     --shadow: 0 1px 2px rgba(0,0,0,.4);
-  }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text-primary);
@@ -56,13 +61,22 @@ label.fld .inp { color: var(--text-primary); font-size: 14px; width: 100%; }
 .seg button { border: 0; background: var(--surface-1); padding: 0 12px; height: 32px; cursor: pointer; }
 .seg button + button { border-left: 1px solid var(--border-strong); }
 .seg button.on { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
-@media (prefers-color-scheme: dark) { .seg button.on { color: var(--text-primary); } }
+:root[data-theme="dark"] .seg button.on { color: var(--text-primary); }
 
 /* --- kirish --- */
 .auth { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
 .auth-card { width: 100%; max-width: 380px; background: var(--surface-1); border: 1px solid var(--border);
   border-radius: 14px; padding: 28px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 14px; }
 .auth-card h1 { margin: 0; font-size: 20px; }
+.auth-card { position: relative; }
+.auth-card .theme-btn { position: absolute; top: 14px; right: 14px; }
+.theme-btn { width: 34px; height: 34px; padding: 0; justify-content: center; flex: none; }
+.btn.sm.theme-btn { width: 28px; height: 28px; }
+.theme-btn svg { width: 16px; height: 16px; }
+.pw-row { display: flex; gap: 6px; }
+.pw-row .inp { flex: 1; font-family: ui-monospace, Consolas, monospace; }
+.cred { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 12px;
+  font-family: ui-monospace, Consolas, monospace; font-size: 14px; line-height: 1.7; white-space: pre-wrap; user-select: all; }
 .err { color: var(--critical-text); font-size: 13px; min-height: 18px; }
 .ok-msg { color: var(--good-text); font-size: 13px; }
 
@@ -213,6 +227,14 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
   .who, .syncchip span.t, .hide-m { display: none; }
   .tabs button { padding: 0 8px; }
   .top .btn.sm { padding: 0 9px; }
+  .top .spacer { flex: 1 1 0; min-width: 0; }
+}
+@media (max-width: 420px) {
+  .top-in { gap: 4px; padding: 0 8px; }
+  .tabs { gap: 0; }
+  .tabs button { padding: 0 6px; font-size: 13px; }
+  .top .btn.sm { padding: 0 7px; font-size: 12px; }
+  .top .brand { display: none; }
   main { padding: 10px; gap: 10px; }
   .filters { gap: 8px; }
   .filters .inp.search { flex: 1 1 100%; }
@@ -247,6 +269,7 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
 <!-- ================= Kirish / birinchi sozlash ================= -->
 <div id="authView" class="auth hidden">
   <form id="loginForm" class="auth-card" autocomplete="on">
+    <button class="btn theme-btn" type="button" data-theme-btn></button>
     <div class="brand"><span class="brand-dot"></span>Agentlar qarzdorligi</div>
     <h1 id="authTitle">Tizimga kirish</h1>
     <p id="setupNote" class="muted small hidden" style="margin:0">Birinchi ishga tushirish: bosh admin akkauntini yarating.</p>
@@ -270,6 +293,7 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
     <div class="spacer"></div>
     <div class="syncchip" id="syncChip"></div>
     <div class="who"><b id="whoName"></b><span id="whoRole"></span></div>
+    <button class="btn sm theme-btn" type="button" data-theme-btn></button>
     <button class="btn sm" id="pwBtn" title="Parolni o'zgartirish">Parol</button>
     <button class="btn sm" id="logoutBtn">Chiqish</button>
   </div></header>
@@ -353,6 +377,12 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
       <div class="card-b">
         <p class="muted small" style="margin-top:0">Har bir saytdagi agent nomi qaysi akkauntga tegishli ekanini shu yerda ko'rasiz.
           Biriktirilmagan nomlarning mijozlarini faqat adminlar ko'radi.</p>
+        <div class="filters" style="margin-bottom:10px">
+          <input class="inp" id="agQ" type="search" placeholder="Agent nomi yoki akkaunt bo'yicha qidirish…" style="flex:1;min-width:200px">
+          <select class="inp" id="agSrc"><option value="">Barcha manbalar</option></select>
+          <label class="chk small"><input type="checkbox" id="agFree"> Faqat biriktirilmaganlar</label>
+          <span class="small muted" id="agCount"></span>
+        </div>
         <div class="tbl-wrap"><table class="tbl stack">
           <thead><tr><th class="nosort">Manba</th><th class="nosort">Agent nomi (saytda)</th><th class="nosort num">Mijozlar</th>
             <th class="nosort num">Qarz, so'm</th><th class="nosort num">Qarz, $</th><th class="nosort">Akkaunt</th></tr></thead>
@@ -402,6 +432,19 @@ const fmtShort = n => { const a = Math.abs(n); if (a >= 1e9) return (n/1e9).toFi
 const fmtDate = s => s ? s.slice(8,10) + "." + s.slice(5,7) + "." + s.slice(0,4) : "";
 const ICON_CRIT = '<svg class="ico-crit" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--critical)"/><rect x="7.1" y="3.6" width="1.8" height="5.6" rx=".9" fill="#fff"/><circle cx="8" cy="11.6" r="1.05" fill="#fff"/></svg>';
 
+const ICON_SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 1.5v2.5M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/></g></svg>';
+const ICON_MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a.6.6 0 0 0-.8-.7A9.6 9.6 0 1 0 21.2 15.4a.6.6 0 0 0-.7-.8z"/></svg>';
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem("aq_theme", t); } catch (e) {}
+  $$("[data-theme-btn]").forEach(b => {
+    b.innerHTML = t === "dark" ? ICON_SUN : ICON_MOON;
+    b.title = t === "dark" ? "Kunduzgi rejim" : "Tungi rejim";
+    b.setAttribute("aria-label", b.title);
+  });
+}
+$$("[data-theme-btn]").forEach(b => b.onclick = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+applyTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 const ICON_PHONE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg>';
 async function api(path, body) {
   const opt = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)};
@@ -674,7 +717,7 @@ function openModal(title, html, onOk, okText = "Saqlash") {
   $("#mOk").textContent = okText; $("#mOk").classList.toggle("hidden", !onOk); mOkFn = onOk;
   $("#modalBg").classList.remove("hidden"); const f = $("#mBody input:not([type=checkbox])"); f && f.focus();
 }
-function closeModal() { $("#modalBg").classList.add("hidden"); mOkFn = null; }
+function closeModal() { $("#modalBg").classList.add("hidden"); mOkFn = null; $("#mCancel").textContent = "Bekor qilish"; }
 $("#mClose").onclick = closeModal; $("#mCancel").onclick = closeModal;
 $("#modalBg").addEventListener("mousedown", e => { if (e.target === $("#modalBg")) closeModal(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#modalBg").classList.contains("hidden")) closeModal(); });
@@ -750,7 +793,9 @@ function userForm(u) {
     <div class="grid2">
       <label class="fld">F.I.Sh<input class="inp" id="uFull" value="${esc(u.full_name || "")}" placeholder="Masalan: Tolipov Umidjon"></label>
       <label class="fld">Login<input class="inp" id="uLogin" value="${esc(u.username || "")}" autocomplete="off" placeholder="umidjon"></label>
-      <label class="fld">${isNew ? "Parol (kamida 6 belgi)" : "Yangi parol (o'zgartirmasangiz bo'sh qoldiring)"}<input class="inp" id="uPass" type="text" autocomplete="new-password"></label>
+      <label class="fld">${isNew ? "Parol (kamida 6 belgi)" : "Yangi parol (o'zgartirmasangiz bo'sh qoldiring)"}
+        <span class="pw-row"><input class="inp" id="uPass" type="text" autocomplete="new-password" spellcheck="false">
+          <button class="btn" type="button" id="uGen" title="Tasodifiy parol yaratish">Generatsiya</button></span></label>
       <label class="fld">Rol<select class="inp" id="uRole"><option value="agent">Agent — faqat o'z mijozlarini ko'radi</option><option value="admin">Admin — hammasini ko'radi va boshqaradi</option></select></label>
     </div>
     <label class="chk"><input type="checkbox" id="uActive" ${u.active ? "checked" : ""}> Akkaunt faol</label>
@@ -762,10 +807,14 @@ function userForm(u) {
       <div class="agent-pick" id="uPick"></div>
     </div>`, async () => {
       const agents = [...picked].map(k => { const [source, agent] = k.split("\u0001"); return {source, agent}; });
-      await api("/api/admin/users/save", {id: u.id, full_name: $("#uFull").value.trim(), username: $("#uLogin").value.trim(),
-        password: $("#uPass").value, role: $("#uRole").value, active: $("#uActive").checked, agents});
+      const login = $("#uLogin").value.trim(), pass = $("#uPass").value, full = $("#uFull").value.trim();
+      await api("/api/admin/users/save", {id: u.id, full_name: full, username: login,
+        password: pass, role: $("#uRole").value, active: $("#uActive").checked, agents});
       loadUsers();
+      if (pass) setTimeout(() => showCredentials(full, login, pass, isNew), 0);
     });
+  if (isNew) $("#uPass").value = genPassword();
+  $("#uGen").onclick = () => { $("#uPass").value = genPassword(); $("#uPass").focus(); $("#uPass").select(); };
   $("#uRole").value = u.role;
   const redraw = () => { $("#uPick").innerHTML = pickHtml();
     $$("#uPick input[data-ag]").forEach(c => c.onchange = () => { c.checked ? picked.add(c.dataset.ag) : picked.delete(c.dataset.ag); }); };
@@ -777,16 +826,49 @@ function userForm(u) {
     redraw(); };
 }
 
+// Tasodifiy parol: chalkash belgilarsiz (0/O, 1/l/I yo'q), harf + raqam
+function genPassword(len = 10) {
+  const L = "abcdefghijkmnpqrstuvwxyz", U = "ABCDEFGHJKLMNPQRSTUVWXYZ", D = "23456789", all = L + U + D;
+  const r = new Uint32Array(len * 2); crypto.getRandomValues(r);
+  const ch = [L[r[0] % L.length], U[r[1] % U.length], D[r[2] % D.length]];
+  for (let i = 3; i < len; i++) ch.push(all[r[i] % all.length]);
+  for (let i = ch.length - 1; i > 0; i--) { const j = r[len + i] % (i + 1); [ch[i], ch[j]] = [ch[j], ch[i]]; }
+  return ch.join("");
+}
+function showCredentials(full, login, pass, isNew) {
+  const site = location.origin;
+  const text = `${full ? full + "\n" : ""}Sayt: ${site}\nLogin: ${login}\nParol: ${pass}`;
+  openModal(isNew ? "Akkaunt yaratildi" : "Parol yangilandi", `
+    <p class="muted small" style="margin-top:0">Bu ma'lumotlarni agentga yuboring. Parol boshqa ko'rsatilmaydi — hozir nusxa olib qo'ying.</p>
+    <div class="cred" id="credBox">${esc(text)}</div>`, async () => {
+      try { await navigator.clipboard.writeText(text); }
+      catch (e) { const r = document.createRange(); r.selectNodeContents($("#credBox")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); document.execCommand("copy"); }
+    }, "Nusxa olish");
+  $("#mCancel").textContent = "Yopish";
+}
+
 async function loadAgents() {
   const [a, u] = await Promise.all([api("/api/admin/agents"), api("/api/admin/users")]);
   S.agents = a.agents; S.users = u.users;
+  const srcSel = $("#agSrc"), cur = srcSel.value;
+  srcSel.innerHTML = '<option value="">Barcha manbalar</option>' + [...new Set(S.agents.map(x => x.source))]
+    .map(k => `<option value="${esc(k)}">${esc(srcTitle(k))}</option>`).join("");
+  srcSel.value = [...srcSel.options].some(o => o.value === cur) ? cur : "";
+  renderAgents();
+}
+function renderAgents() {
   const agentsU = S.users.filter(x => x.role === "agent");
-  $("#agentsBody").innerHTML = S.agents.map((x, i) => `<tr>
+  const q = $("#agQ").value.trim().toLowerCase(), src = $("#agSrc").value, free = $("#agFree").checked;
+  const shown = S.agents.map((x, i) => [x, i]).filter(([x]) => (!src || x.source === src) && (!free || !x.users.length) &&
+    (!q || x.agent.toLowerCase().includes(q) || x.users.some(us => (us.full_name || "").toLowerCase().includes(q))));
+  $("#agCount").textContent = shown.length === S.agents.length ? `${S.agents.length} ta nom` : `${shown.length} / ${S.agents.length}`;
+  $("#agentsBody").innerHTML = shown.map(([x, i]) => `<tr>
     <td><span class="badge src">${esc(srcTitle(x.source))}</span></td><td><b>${esc(x.agent)}</b></td>
     <td class="num" data-l="Mijozlar">${x.clients}</td><td class="num" data-l="Qarz, so'm">${fmtUZS(x.uzs)}</td><td class="num" data-l="Qarz, $">${x.usd ? fmtUSD(x.usd) : "—"}</td>
     <td><select class="inp" data-i="${i}" style="height:30px"><option value="">— biriktirilmagan —</option>
       ${agentsU.map(us => `<option value="${us.id}" ${x.users.some(y => y.id === us.id) ? "selected" : ""}>${esc(us.full_name)}</option>`).join("")}</select></td></tr>`).join("") ||
-    '<tr><td colspan="6" class="empty">Hali ma\'lumot yo\'q — "Manbalar" bo\'limida saytlarni ulang.</td></tr>';
+    (S.agents.length ? '<tr><td colspan="6" class="empty">Qidiruv bo\'yicha hech narsa topilmadi</td></tr>'
+      : '<tr><td colspan="6" class="empty">Hali ma\'lumot yo\'q — "Manbalar" bo\'limida saytlarni ulang.</td></tr>');
   $$("#agentsBody select").forEach(sel => sel.onchange = async () => {
     const x = S.agents[+sel.dataset.i], newId = +sel.value || null;
     try {
@@ -801,6 +883,7 @@ async function loadAgents() {
     loadAgents();
   });
 }
+$("#agQ").oninput = renderAgents; $("#agSrc").onchange = renderAgents; $("#agFree").onchange = renderAgents;
 
 async function loadSources() {
   const j = await api("/api/admin/sources");
@@ -820,7 +903,7 @@ async function loadSources() {
       <div class="status-line ${s.last_error && !excel ? "bad" : ""}">
         ${s.last_ok ? `Oxirgi muvaffaqiyatli: ${fmtDate(s.last_ok)} ${s.last_ok.slice(11, 16)} · <b>${s.rows || 0}</b> ta qarz yozuvi` : "Hali yuklanmagan"}
         ${s.last_error ? `<br>${excel ? "" : "Xato: "}${esc(s.last_error)}` : ""}</div>
-      ${isL ? `<div class="note">Linko API orqali ulanish sinov rejimida. Agar API ishlamasa — Linko'dan "Баланс клиентов" jadvalini Excel'ga yuklab, shu yerga yuklang.</div>
+      ${isL ? `<div class="note">Server nomi, login va parol bilan Linko API orqali avtomatik yangilanadi. Zaxira usul: Linko'dan "Баланс клиентов" jadvalini Excel'ga yuklab, shu yerga yuklash mumkin.</div>
         <div class="row-actions"><label class="btn sm">Excel yuklash<input type="file" accept=".xlsx" class="hidden" data-import="${esc(s.key)}"></label></div>` : ""}
       <div class="row-actions">
         <button class="btn primary sm" data-save>Saqlash</button>
