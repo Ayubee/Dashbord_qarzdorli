@@ -112,6 +112,7 @@ main { max-width: 1400px; margin: 0 auto; padding: 20px; display: flex; flex-dir
 .kpi { padding: 14px 16px; }
 .kpi .lbl { font-size: 13px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; }
 .kpi .val { font-size: 26px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.kpi .val .unit { font-size: .6em; font-weight: 500; color: inherit; }
 .kpi .sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
 .kpi.crit .val { color: var(--critical-text); }
 .ico-crit { width: 14px; height: 14px; flex: none; }
@@ -228,13 +229,6 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
   .tabs button { padding: 0 8px; }
   .top .btn.sm { padding: 0 9px; }
   .top .spacer { flex: 1 1 0; min-width: 0; }
-}
-@media (max-width: 420px) {
-  .top-in { gap: 4px; padding: 0 8px; }
-  .tabs { gap: 0; }
-  .tabs button { padding: 0 6px; font-size: 13px; }
-  .top .btn.sm { padding: 0 7px; font-size: 12px; }
-  .top .brand { display: none; }
   main { padding: 10px; gap: 10px; }
   .filters { gap: 8px; }
   .filters .inp.search { flex: 1 1 100%; }
@@ -261,7 +255,17 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
   .msort { display: block; height: 30px; font-size: 13px; margin-left: auto; }
   .modal-bg { padding: 0; place-items: end stretch; }
   .modal { max-width: none; border-radius: 14px 14px 0 0; max-height: 92vh; }
+  .kpi .val { font-size: clamp(15px, 4.6vw, 19px); white-space: nowrap; }
+  .kpi .val .unit { display: block; font-size: 12px; font-weight: 500; }
 }
+@media (max-width: 420px) {
+  .top-in { gap: 4px; padding: 0 8px; }
+  .tabs { gap: 0; }
+  .tabs button { padding: 0 6px; font-size: 13px; }
+  .top .btn.sm { padding: 0 7px; font-size: 12px; }
+  .top .brand { display: none; }
+}
+body { overflow-x: clip; }
 </style>
 </head>
 <body>
@@ -570,12 +574,12 @@ function renderKpis(rows) {
     if (r.day_exp != null && r.day_exp < 0) { if (r.currency === "USD") odD += r.debt; else odU += r.debt; odClients.add(r.source + r.client_id + r.agent); }
   }
   const tile = (lbl, val, sub, cls = "", ico = "") =>
-    `<div class="card kpi ${cls}"><div class="lbl">${ico}${lbl}</div><div class="val" title="${esc(val)}">${val}</div><div class="sub">${sub}</div></div>`;
+    `<div class="card kpi ${cls}"><div class="lbl">${ico}${lbl}</div><div class="val" title="${esc(val.replace(/<[^>]+>/g, ""))}">${val}</div><div class="sub">${sub}</div></div>`;
   $("#kpis").innerHTML =
     tile("Jami qarz, so'm", fmtUZS(uzs), rows.filter(r => r.currency !== "USD").length + " ta yozuv") +
     tile("Jami qarz, dollar", "$" + fmtUSD(usd), rows.filter(r => r.currency === "USD").length + " ta yozuv") +
     tile("Qarzdor mijozlar", S.clients.length.toLocaleString("ru-RU"), new Set(rows.map(r => agentLabel(r))).size + " ta agent") +
-    tile("Muddati o'tgan qarz", fmtUZS(odU) + " so'm", (odD ? "$" + fmtUSD(odD) + " · " : "") + odClients.size + " ta mijoz", odU || odD ? "crit" : "", odU || odD ? ICON_CRIT : "");
+    tile("Muddati o'tgan qarz", fmtUZS(odU) + "<span class=\"unit\"> so'm</span>", (odD ? "$" + fmtUSD(odD) + " · " : "") + odClients.size + " ta mijoz", odU || odD ? "crit" : "", odU || odD ? ICON_CRIT : "");
 }
 function renderBars(rows) {
   const isAdmin = S.user.role === "admin";
