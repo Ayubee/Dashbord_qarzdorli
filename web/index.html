@@ -176,14 +176,64 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
 .agent-pick .sugg { font-size: 11px; color: var(--accent-strong); margin-left: 6px; }
 .agent-pick .taken { font-size: 11px; color: var(--text-muted); margin-left: 6px; }
 
-@media (max-width: 760px) {
-  .top-in { padding: 0 12px; gap: 10px; }
-  .who, .syncchip span.t { display: none; }
-  main { padding: 12px; }
-  .bar-row { grid-template-columns: 110px 1fr; }
-  .bar-val { grid-column: 1 / -1; text-align: left; font-size: 12px; color: var(--text-secondary); }
+/* --- telefon: mijoz kartochkalari (jadval o'rniga) --- */
+.cards, .msort { display: none; }
+.mcard { padding: 12px 14px; border-top: 1px solid var(--border); cursor: pointer; }
+.mcard.open { background: var(--accent-soft); }
+.mc-top { display: flex; gap: 10px; justify-content: space-between; align-items: flex-start; }
+.mc-name { min-width: 0; }
+.mc-name b { font-weight: 600; overflow-wrap: anywhere; }
+.mc-amt { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mc-amt span { display: block; }
+.mc-meta { font-size: 12px; color: var(--text-secondary); margin-top: 3px; }
+.mc-bot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.mc-call { margin-left: auto; text-decoration: none; color: var(--accent-strong); }
+.mc-call svg { width: 14px; height: 14px; }
+.mc-orders { margin-top: 10px; border-top: 1px solid var(--border-strong); }
+.mo { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 0; border-bottom: 1px dashed var(--border); font-size: 13px; }
+.mo .num { text-align: right; }
+
+/* planshet: kamroq ustun */
+.tabs button, .syncchip, .who b { white-space: nowrap; }
+@media (max-width: 1024px) {
+  .hide-t { display: none; }
+  .top-in, main { padding-left: 14px; padding-right: 14px; }
+  .top-in { gap: 12px; }
+  .kpis { grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .kpi .val { font-size: 21px; }
+}
+/* telefon */
+@media (max-width: 700px) {
+  .top-in { padding: 0 10px; gap: 6px; }
+  .who, .syncchip span.t, .hide-m { display: none; }
+  .tabs button { padding: 0 8px; }
+  .top .btn.sm { padding: 0 9px; }
+  main { padding: 10px; gap: 10px; }
+  .filters { gap: 8px; }
+  .filters .inp.search { flex: 1 1 100%; }
+  .filters select.inp { flex: 1 1 140px; }
+  .filters .spacer { display: none; }
+  .kpis { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kpi { padding: 10px 12px; }
+  .kpi .lbl { font-size: 12px; }
+  .kpi .val { font-size: 19px; }
+  .card-h { flex-wrap: wrap; }
+  .bar-row { grid-template-columns: 1fr auto; gap: 4px 10px; padding: 6px 4px; }
+  .bar-name { order: 1; }
+  .bar-val { order: 2; font-size: 13px; }
+  .bar-track { order: 3; grid-column: 1 / -1; height: 10px; }
   .grid2 { grid-template-columns: 1fr; }
-  .hide-m { display: none; }
+  .main-tbl { display: none; }
+  .tbl.stack thead { display: none; }
+  .tbl.stack tr { display: block; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .tbl.stack td { display: block; border: 0; padding: 2px 0; text-align: left; }
+  .tbl.stack td[data-l]::before { content: attr(data-l) ": "; color: var(--text-secondary); font-size: 12px; }
+  .tbl.stack td.hide-m { display: none; }
+  .tbl.stack td:last-child { padding-top: 8px; }
+  .cards { display: block; }
+  .msort { display: block; height: 30px; font-size: 13px; margin-left: auto; }
+  .modal-bg { padding: 0; place-items: end stretch; }
+  .modal { max-width: none; border-radius: 14px 14px 0 0; max-height: 92vh; }
 }
 </style>
 </head>
@@ -206,7 +256,7 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
 <!-- ================= Ilova ================= -->
 <div id="appView" class="hidden">
   <header class="top"><div class="top-in">
-    <div class="brand"><span class="brand-dot"></span><span class="hide-m">Agentlar qarzdorligi</span></div>
+    <div class="brand"><span class="brand-dot"></span><span class="hide-m hide-t">Agentlar qarzdorligi</span></div>
     <nav class="tabs">
       <button data-tab="dash" class="on">Dashboard</button>
       <button data-tab="admin" id="adminTabBtn" class="hidden">Admin panel</button>
@@ -244,22 +294,29 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
     </div>
 
     <div class="card">
-      <div class="card-h"><h2>Mijozlar qarzdorligi</h2><span class="muted small" id="tblCount"></span></div>
+      <div class="card-h"><h2>Mijozlar qarzdorligi</h2><span class="muted small" id="tblCount"></span>
+        <select class="inp msort" id="mSort" aria-label="Saralash">
+          <option value="uzs|-1">Qarz (so'm): ko'pdan</option>
+          <option value="usd|-1">Qarz ($): ko'pdan</option>
+          <option value="overdue|1">Muddati ko'p o'tgan</option>
+          <option value="client|1">Nomi: A–Z</option>
+        </select></div>
       <div class="card-b" style="padding-left:0;padding-right:0;padding-bottom:0">
-        <div class="tbl-wrap"><table class="tbl" id="tbl">
+        <div class="tbl-wrap main-tbl"><table class="tbl" id="tbl">
           <thead><tr>
             <th data-k="client">Mijoz</th>
             <th data-k="agent" class="agentCol">Agent</th>
-            <th data-k="source" class="hide-m">Manba</th>
+            <th data-k="source" class="hide-m hide-t">Manba</th>
             <th data-k="city" class="hide-m">Hudud</th>
             <th data-k="phone" class="hide-m nosort">Telefon</th>
-            <th data-k="orders" class="num hide-m">Buyurtma</th>
+            <th data-k="orders" class="num hide-m hide-t">Buyurtma</th>
             <th data-k="uzs" class="num">Qarz, so'm</th>
-            <th data-k="usd" class="num">Qarz, $</th>
+            <th data-k="usd" class="num usdCol">Qarz, $</th>
             <th data-k="overdue">Muddat</th>
           </tr></thead>
           <tbody></tbody>
         </table></div>
+        <div class="cards" id="cards"></div>
         <div class="more hidden" id="moreWrap"><button class="btn" id="moreBtn">Yana ko'rsatish</button></div>
       </div>
     </div>
@@ -277,7 +334,7 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
     <section id="a-users" class="card">
       <div class="card-h"><h2>Akkauntlar</h2><div class="spacer"></div>
         <button class="btn primary sm" id="addUserBtn">+ Akkaunt qo'shish</button></div>
-      <div class="card-b" style="padding:12px 0 0"><div class="tbl-wrap"><table class="tbl">
+      <div class="card-b" style="padding:12px 0 0"><div class="tbl-wrap"><table class="tbl stack">
         <thead><tr><th class="nosort">F.I.Sh</th><th class="nosort">Login</th><th class="nosort">Rol</th>
           <th class="nosort">Biriktirilgan agent nomlari</th><th class="nosort hide-m">Oxirgi kirish</th><th class="nosort"></th></tr></thead>
         <tbody id="usersBody"></tbody></table></div></div>
@@ -288,7 +345,7 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
       <div class="card-b">
         <p class="muted small" style="margin-top:0">Har bir saytdagi agent nomi qaysi akkauntga tegishli ekanini shu yerda ko'rasiz.
           Biriktirilmagan nomlarning mijozlarini faqat adminlar ko'radi.</p>
-        <div class="tbl-wrap"><table class="tbl">
+        <div class="tbl-wrap"><table class="tbl stack">
           <thead><tr><th class="nosort">Manba</th><th class="nosort">Agent nomi (saytda)</th><th class="nosort num">Mijozlar</th>
             <th class="nosort num">Qarz, so'm</th><th class="nosort num">Qarz, $</th><th class="nosort">Akkaunt</th></tr></thead>
           <tbody id="agentsBody"></tbody></table></div>
@@ -337,6 +394,7 @@ const fmtShort = n => { const a = Math.abs(n); if (a >= 1e9) return (n/1e9).toFi
 const fmtDate = s => s ? s.slice(8,10) + "." + s.slice(5,7) + "." + s.slice(0,4) : "";
 const ICON_CRIT = '<svg class="ico-crit" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--critical)"/><rect x="7.1" y="3.6" width="1.8" height="5.6" rx=".9" fill="#fff"/><circle cx="8" cy="11.6" r="1.05" fill="#fff"/></svg>';
 
+const ICON_PHONE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg>';
 async function api(path, body) {
   const opt = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)};
   const r = await fetch(path, opt);
@@ -520,29 +578,59 @@ function renderTable() {
     if (on) th.insertAdjacentHTML("beforeend", ` <span class="arr">${dir > 0 ? "▲" : "▼"}</span>`); });
   const showAgent = S.user.role === "admin" || new Set(S.rows.map(r => agentLabel(r))).size > 1;
   $$(".agentCol").forEach(el => el.classList.toggle("hidden", !showAgent));
+  const hasUSD = S.rows.some(r => r.currency === "USD");   // dollar qarzi yo'q bo'lsa — $ ustuni kerak emas
+  $$(".usdCol").forEach(el => el.classList.toggle("hidden", !hasUSD));
+  $("#mSort").value = `${k}|${dir}`;
   $("#tblCount").textContent = list.length ? `· ${list.length} ta mijoz` : "";
   const body = $("#tbl tbody");
-  if (!list.length) { body.innerHTML = `<tr><td colspan="9" class="empty">${S.rows.length ? "Filtr bo'yicha hech narsa topilmadi" : "Hozircha ma'lumot yo'q. Admin manbalarni ulab, \"Yangilash\"ni bosishi kerak."}</td></tr>`;
+  if (!list.length) { const msg = S.rows.length ? "Filtr bo'yicha hech narsa topilmadi" : "Hozircha ma'lumot yo'q. Admin manbalarni ulab, \"Yangilash\"ni bosishi kerak.";
+    body.innerHTML = `<tr><td colspan="9" class="empty">${msg}</td></tr>`; $("#cards").innerHTML = `<div class="empty">${msg}</div>`;
     $("#moreWrap").classList.add("hidden"); return; }
-  body.innerHTML = list.slice(0, S.shown).map(c => {
+  const page = list.slice(0, S.shown);
+  const tel = c => c.phone ? esc(c.phone.replace(/[^\d+]/g, "")) : "";
+  body.innerHTML = page.map(c => {
     const open = S.open.has(c.key);
     let h = `<tr class="cl ${open ? "open" : ""}" data-k="${esc(c.key)}">
       <td class="cname"><b>${esc(c.client)}</b>${c.firm ? `<div class="muted">${esc(c.firm)}</div>` : ""}</td>
       <td class="${showAgent ? "" : "hidden"}">${esc(c.agent)}</td>
-      <td class="hide-m"><span class="badge src">${esc(srcTitle(c.source))}</span></td>
+      <td class="hide-m hide-t"><span class="badge src">${esc(srcTitle(c.source))}</span></td>
       <td class="hide-m">${esc(c.city)}</td>
-      <td class="hide-m">${c.phone ? `<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ""))}" onclick="event.stopPropagation()">${esc(c.phone)}</a>` : ""}</td>
-      <td class="num hide-m">${c.orders.length}</td>
+      <td class="hide-m">${c.phone ? `<a href="tel:${tel(c)}" onclick="event.stopPropagation()">${esc(c.phone)}</a>` : ""}</td>
+      <td class="num hide-m hide-t">${c.orders.length}</td>
       <td class="num">${c.uzs ? fmtUZS(c.uzs) : '<span class="muted">—</span>'}</td>
-      <td class="num">${c.usd ? fmtUSD(c.usd) : '<span class="muted">—</span>'}</td>
+      <td class="num ${hasUSD ? "" : "hidden"}">${c.usd ? fmtUSD(c.usd) : '<span class="muted">—</span>'}</td>
       <td>${overdueBadge(c.overdue)}</td></tr>`;
     if (open) h += `<tr class="sub"><td colspan="9">${ordersTable(c)}</td></tr>`;
     return h;
   }).join("");
+  // telefon uchun kartochkalar
+  $("#cards").innerHTML = page.map(c => {
+    const open = S.open.has(c.key);
+    const amt = [c.uzs ? fmtUZS(c.uzs) + " so'm" : "", c.usd ? "$" + fmtUSD(c.usd) : ""].filter(Boolean).map(x => `<span>${x}</span>`).join("");
+    const meta = [c.city, showAgent ? c.agent : "", srcTitle(c.source)].filter(Boolean).map(esc).join(" · ");
+    return `<div class="mcard ${open ? "open" : ""}" data-k="${esc(c.key)}">
+      <div class="mc-top"><div class="mc-name"><b>${esc(c.client)}</b>${c.firm ? `<div class="muted small">${esc(c.firm)}</div>` : ""}</div>
+        <div class="mc-amt">${amt}</div></div>
+      <div class="mc-meta">${meta}</div>
+      <div class="mc-bot">${c.overdue == null ? "" : overdueBadge(c.overdue)}${c.orders.length > 1 ? `<span class="muted small">${c.orders.length} ta buyurtma</span>` : ""}
+        ${c.phone ? `<a class="btn sm mc-call" href="tel:${tel(c)}" onclick="event.stopPropagation()">${ICON_PHONE}${esc(c.phone)}</a>` : ""}</div>
+      ${open ? `<div class="mc-orders">${ordersMobile(c)}</div>` : ""}</div>`;
+  }).join("");
   $("#moreWrap").classList.toggle("hidden", list.length <= S.shown);
   $("#moreBtn").textContent = `Yana ko'rsatish (${list.length - S.shown} ta qoldi)`;
-  $$("#tbl tr.cl").forEach(tr => tr.onclick = () => { const k = tr.dataset.k; S.open.has(k) ? S.open.delete(k) : S.open.add(k); renderTable(); });
+  const toggle = el => { const k = el.dataset.k; S.open.has(k) ? S.open.delete(k) : S.open.add(k); renderTable(); };
+  $$("#tbl tr.cl").forEach(tr => tr.onclick = () => toggle(tr));
+  $$("#cards .mcard").forEach(el => el.onclick = () => toggle(el));
 }
+function ordersMobile(c) {
+  if (!c.orders.some(o => o.order_no || o.date)) return '<div class="muted small" style="padding-top:8px">Mijoz balansi bo\'yicha (buyurtmalarga bo\'linmagan).</div>';
+  return c.orders.slice().sort((a, b) => (a.date || "").localeCompare(b.date || "")).map(o => {
+    const f = o.currency === "USD" ? v => "$" + fmtUSD(v) : v => fmtUZS(v) + " so'm";
+    return `<div class="mo"><div>${esc(o.order_no)} · ${fmtDate(o.date)}</div><div class="num"><b>${f(o.debt)}</b></div>
+      <div class="muted small">Muddat: ${fmtDate(o.due) || "—"}${o.paid ? " · to'langan " + f(o.paid) : ""}</div><div>${overdueBadge(o.day_exp)}</div></div>`;
+  }).join("");
+}
+$("#mSort").onchange = () => { const [k, d] = $("#mSort").value.split("|"); S.sort = {k, dir: +d}; renderTable(); };
 function ordersTable(c) {
   const hasOrders = c.orders.some(o => o.order_no || o.date);
   if (!hasOrders) return `<div style="padding:8px 12px" class="muted small">Mijoz balansi bo'yicha (buyurtmalarga bo'linmagan).${c.phone ? " Tel: " + esc(c.phone) : ""}</div>`;
@@ -607,7 +695,7 @@ async function loadUsers() {
   if (!S.sources.length) { const d = await api("/api/debts"); S.sources = d.sources; }
   $("#usersBody").innerHTML = S.users.map(x => `<tr>
     <td><b>${esc(x.full_name)}</b>${x.active ? "" : ' <span class="badge crit">o\'chirilgan</span>'}</td>
-    <td>${esc(x.username)}</td>
+    <td data-l="Login">${esc(x.username)}</td>
     <td>${x.role === "admin" ? '<span class="badge good">Admin</span>' : '<span class="badge src">Agent</span>'}</td>
     <td class="small">${x.role === "admin" ? '<span class="muted">Hamma ma\'lumotni ko\'radi</span>' : x.agents.length ? x.agents.map(a => `<span class="badge src" style="margin:1px">${esc(srcTitle(a.source))}: ${esc(a.agent)}</span>`).join(" ") : '<span class="badge warn">Biriktirilmagan</span>'}</td>
     <td class="hide-m small muted">${x.last_login ? fmtDate(x.last_login) + " " + x.last_login.slice(11, 16) : "—"}</td>
@@ -687,7 +775,7 @@ async function loadAgents() {
   const agentsU = S.users.filter(x => x.role === "agent");
   $("#agentsBody").innerHTML = S.agents.map((x, i) => `<tr>
     <td><span class="badge src">${esc(srcTitle(x.source))}</span></td><td><b>${esc(x.agent)}</b></td>
-    <td class="num">${x.clients}</td><td class="num">${fmtUZS(x.uzs)}</td><td class="num">${x.usd ? fmtUSD(x.usd) : "—"}</td>
+    <td class="num" data-l="Mijozlar">${x.clients}</td><td class="num" data-l="Qarz, so'm">${fmtUZS(x.uzs)}</td><td class="num" data-l="Qarz, $">${x.usd ? fmtUSD(x.usd) : "—"}</td>
     <td><select class="inp" data-i="${i}" style="height:30px"><option value="">— biriktirilmagan —</option>
       ${agentsU.map(us => `<option value="${us.id}" ${x.users.some(y => y.id === us.id) ? "selected" : ""}>${esc(us.full_name)}</option>`).join("")}</select></td></tr>`).join("") ||
     '<tr><td colspan="6" class="empty">Hali ma\'lumot yo\'q — "Manbalar" bo\'limida saytlarni ulang.</td></tr>';
