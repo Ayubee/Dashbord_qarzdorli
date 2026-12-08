@@ -899,6 +899,8 @@ async function loadSources() {
         <label class="fld">Login<input class="inp" name="username" value="${esc(s.username)}" autocomplete="off"></label>
         <label class="fld">Parol<input class="inp" name="password" type="password" autocomplete="new-password" placeholder="${s.has_password ? "•••••• (saqlangan)" : "kiriting"}"></label>
       </div>
+      <label class="fld">Muddati o'tgan deb hisoblash: yuk chiqqan kundan necha kun o'tganda
+        <input class="inp" name="overdue_days" type="number" min="0" max="365" value="${s.overdue_days ?? ""}" placeholder="${isL ? 30 : 15}" style="max-width:120px"></label>
       <label class="chk"><input type="checkbox" name="enabled" ${s.enabled ? "checked" : ""}> Avtomatik yangilashda ishtirok etsin</label>
       <div class="status-line ${s.last_error && !excel ? "bad" : ""}">
         ${s.last_ok ? `Oxirgi muvaffaqiyatli: ${fmtDate(s.last_ok)} ${s.last_ok.slice(11, 16)} · <b>${s.rows || 0}</b> ta qarz yozuvi` : "Hali yuklanmagan"}
@@ -917,7 +919,7 @@ async function loadSources() {
     const key = card.dataset.key, src = j.sources.find(x => x.key === key), msg = card.querySelector("[data-msg]");
     const save = async () => { const v = n => card.querySelector(`[name=${n}]`);
       await api("/api/admin/sources/save", {key, kind: src.kind, title: v("title").value, host: v("host").value, username: v("username").value,
-        password: v("password").value, enabled: v("enabled").checked}); };
+        password: v("password").value, enabled: v("enabled").checked, overdue_days: v("overdue_days").value}); };
     card.querySelector("[data-save]").onclick = async () => { msg.textContent = "Saqlanmoqda…";
       try { await save(); msg.textContent = "Saqlandi ✓"; setTimeout(loadSources, 700); } catch (e) { msg.textContent = e.message; } };
     card.querySelector("[data-sync]").onclick = async e => { e.target.disabled = true; msg.textContent = "Yuklanmoqda… (bir necha soniya)";

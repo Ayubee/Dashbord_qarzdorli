@@ -110,9 +110,14 @@ DEFAULT_SOURCES = [
     ("garnier", "salesdoc", "Garnier (SalesDoc)", "rafiqgarnier.salesdoc.io", 2),
     ("linko", "linko", "Linko", "", 3),
 ]
+if "overdue_days" not in [r["name"] for r in db.q("PRAGMA table_info(sources)")]:
+    db.x("ALTER TABLE sources ADD COLUMN overdue_days INTEGER")
+DEFAULT_OVERDUE = {"salesdoc": 15, "linko": 30}
 for k, kind, title, host, sort in DEFAULT_SOURCES:
     db.x("INSERT OR IGNORE INTO sources(key, kind, title, host, enabled, sort) VALUES(?,?,?,?,1,?)",
          (k, kind, title, host, sort))
+for kind, days in DEFAULT_OVERDUE.items():
+    db.x("UPDATE sources SET overdue_days=? WHERE kind=? AND overdue_days IS NULL", (days, kind))
 
 
 def setting(k, default=None):
@@ -605,6 +610,31 @@ def too_many_fails(ip):
 
 
 # ============================================================== API
+def _ship_date(v):
+    v = str(v or "").strip()[:10]
+    for fmt in ("%Y-%m-%d", "%d.%m.%Y"):
+        try:
+            return datetime.strptime(v, fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
+def apply_overdue(rows):
+    """Yuk chiqqan kundan (date) manba sozlamasidagi kun o'tsa — muddati o'tgan.
+    day_exp: muddatgacha qolgan kun (manfiy = shuncha kun o'tib ketgan)."""
+    days = {r["key"]: r["overdue_days"] for r in db.q("SELECT key, overdue_days FROM sources")}
+    today = datetime.now(TZ).date()
+    for r in rows:
+        n = days.get(r["source"])
+        d = _ship_date(r.get("date"))
+        if not n or not d:
+            continue
+        due = d + timedelta(days=int(n))
+        r["due"] = due.isoformat()
+        r["day_exp"] = (due - today).days
+
+
 def api_debts(u, qs):
     scope = user_scope(u)
     rows = db.q("SELECT d.*, s.title AS source_title FROM debts d JOIN sources s ON s.key=d.source "
@@ -619,7 +649,9 @@ def api_debts(u, qs):
     for r in rows:
         r["owner"] = owners.get((r["source"], r["agent"]), "")
         r.pop("id", None)
-    srcs = db.q("SELECT key, kind, title, enabled, last_sync, last_ok, last_error, rows FROM sources ORDER BY sort")
+    apply_overdue(rows)
+    srcs = db.q("SELECT key, kind, title, enabled, last_sync, last_ok, last_error, rows, overdue_days "
+                "FROM sources ORDER BY sort")
     return {"rows": rows, "sources": srcs, "sync": dict(SYNC_STATE),
             "scope_empty": scope is not None and not scope}
 
@@ -741,6 +773,14 @@ def admin_save_source(b):
          (kind, title, host, str(b.get("username") or "").strip(), 1 if b.get("enabled", True) else 0, key))
     if b.get("password"):
         db.x("UPDATE sources SET password=? WHERE key=?", (str(b["password"]), key))
+    if "overdue_days" in b:
+        try:
+            od = int(b.get("overdue_days") or 0)
+        except (TypeError, ValueError):
+            return 400, {"error": "Muddat (kun) butun son bo'lsin"}
+        if not 0 <= od <= 365:
+            return 400, {"error": "Muddat 0–365 kun oralig'ida bo'lsin"}
+        db.x("UPDATE sources SET overdue_days=? WHERE key=?", (od or None, key))
     SD_SESS.pop(key, None)
     LK_SESS.pop(key, None)
     return 200, {"ok": True}
