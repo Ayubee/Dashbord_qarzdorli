@@ -121,6 +121,8 @@ DEFAULT_SOURCES = [
     ("garnier", "salesdoc", "Garnier (SalesDoc)", "rafiqgarnier.salesdoc.io", 2),
     ("linko", "linko", "Linko", "", 3),
 ]
+if "last_seen" not in [r["name"] for r in db.q("PRAGMA table_info(users)")]:
+    db.x("ALTER TABLE users ADD COLUMN last_seen REAL")
 if "overdue_days" not in [r["name"] for r in db.q("PRAGMA table_info(sources)")]:
     db.x("ALTER TABLE sources ADD COLUMN overdue_days INTEGER")
 DEFAULT_OVERDUE = {"salesdoc": 15, "linko": 30}
@@ -730,7 +732,21 @@ def user_by_token(token):
     if not s or s["expires"] < time.time():
         return None
     u = db.one("SELECT * FROM users WHERE id=? AND active=1", (s["user_id"],))
+    if u:
+        touch_seen(u["id"])
     return u
+
+
+# Kim online: har bir so'rovda (va sahifa ochiq turganda har daqiqada /api/ping) vaqt yangilanadi
+ONLINE_SEC = 150
+SEEN = {}
+
+
+def touch_seen(uid):
+    t = time.time()
+    if t - SEEN.get(uid, 0) >= 20:   # bazaga ko'pi bilan 20 soniyada bir marta yoziladi
+        SEEN[uid] = t
+        db.x("UPDATE users SET last_seen=? WHERE id=?", (t, uid))
 
 
 def public_user(u):
@@ -818,7 +834,10 @@ def api_debts(u, qs):
 
 
 def admin_users():
-    us = db.q("SELECT id, username, full_name, role, active, created, last_login FROM users ORDER BY role, full_name")
+    us = db.q("SELECT id, username, full_name, role, active, created, last_login, last_seen FROM users "
+              "ORDER BY role, full_name")
+    with_sess = {r["user_id"] for r in db.q("SELECT DISTINCT user_id FROM sessions WHERE expires > ?", (time.time(),))}
+    t = time.time()
     links = {}
     for r in db.q("SELECT user_id, source, agent FROM user_agents"):
         links.setdefault(r["user_id"], []).append({"source": r["source"], "agent": r["agent"]})
@@ -828,6 +847,10 @@ def admin_users():
     for u in us:
         u["agents"] = links.get(u["id"], [])
         u["cities"] = cities.get(u["id"], [])
+        seen = u.pop("last_seen", None)
+        u["seen_ago"] = int(t - seen) if seen else None
+        u["online"] = bool(seen and t - seen <= ONLINE_SEC and u["id"] in with_sess)
+        u["last_seen"] = datetime.fromtimestamp(seen, TZ).strftime("%Y-%m-%d %H:%M:%S") if seen else None
     return {"users": us}
 
 
@@ -1054,6 +1077,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             u = user_by_token(self._token())
             if path.startswith("/api/") and not u:
                 return self._send(401, {"error": "Avval tizimga kiring"})
+            if path == "/api/ping":
+                return self._send(200, {"ok": True})
             if path == "/api/debts":
                 return self._send(200, api_debts(u, qs))
             if path == "/api/payments":

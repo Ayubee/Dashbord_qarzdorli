@@ -115,6 +115,11 @@ main { max-width: 1400px; margin: 0 auto; padding: 20px; display: flex; flex-dir
 .kpi .val .unit { font-size: .6em; font-weight: 500; color: inherit; }
 .kpi .sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
 .kpi.crit .val { color: var(--critical-text); }
+.kpi.clk { cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.kpi.clk:hover { border-color: var(--critical); }
+.kpi.clk:focus-visible { outline: 2px solid var(--critical); outline-offset: 2px; }
+.kpi.on { border-color: var(--critical); box-shadow: 0 0 0 1px var(--critical) inset; }
+.kpi .hint { display: block; margin-top: 4px; font-size: 11px; color: var(--critical-text); font-weight: 600; }
 .ico-crit { width: 14px; height: 14px; flex: none; }
 
 /* --- bar chart (bitta seriya) --- */
@@ -382,11 +387,11 @@ body { overflow-x: clip; }
     </div>
 
     <section id="a-users" class="card">
-      <div class="card-h"><h2>Akkauntlar</h2><div class="spacer"></div>
+      <div class="card-h"><h2>Akkauntlar</h2><span class="small" id="onlineCount"></span><div class="spacer"></div>
         <button class="btn primary sm" id="addUserBtn">+ Akkaunt qo'shish</button></div>
       <div class="card-b" style="padding:12px 0 0"><div class="tbl-wrap"><table class="tbl stack">
         <thead><tr><th class="nosort">F.I.Sh</th><th class="nosort">Login</th><th class="nosort">Rol</th>
-          <th class="nosort">Biriktirilgan agentlar / hududlar</th><th class="nosort hide-m">Oxirgi kirish</th><th class="nosort"></th></tr></thead>
+          <th class="nosort">Biriktirilgan agentlar / hududlar</th><th class="nosort">Faollik</th><th class="nosort"></th></tr></thead>
         <tbody id="usersBody"></tbody></table></div></div>
     </section>
 
@@ -593,13 +598,24 @@ function renderKpis(rows) {
     if (r.day_exp != null && r.day_exp < 0) { if (r.currency === "USD") odD += r.debt; else odU += r.debt; odClients.add(r.source + r.client_id + r.agent); }
   }
   let pU = 0; for (const c of S.clients) pU += c.pUZS;
+  const odOn = $("#fOverdue").checked;
   const tile = (lbl, val, sub, cls = "", ico = "") =>
     `<div class="card kpi ${cls}"><div class="lbl">${ico}${lbl}</div><div class="val" title="${esc(val.replace(/<[^>]+>/g, ""))}">${val}</div><div class="sub">${sub}</div></div>`;
   $("#kpis").innerHTML =
     tile("Jami qarz, so'm", fmtUZS(uzs), rows.filter(r => r.currency !== "USD").length + " ta yozuv" + (pU ? " · ⏳ " + fmtShort(pU) + " kutilmoqda" : "")) +
     tile("Jami qarz, dollar", "$" + fmtUSD(usd), rows.filter(r => r.currency === "USD").length + " ta yozuv") +
     tile("Qarzdor mijozlar", S.clients.length.toLocaleString("ru-RU"), new Set(rows.map(r => agentLabel(r))).size + " ta agent") +
-    tile("Muddati o'tgan qarz", fmtUZS(odU) + "<span class=\"unit\"> so'm</span>", (odD ? "$" + fmtUSD(odD) + " · " : "") + odClients.size + " ta mijoz", odU || odD ? "crit" : "", odU || odD ? ICON_CRIT : "");
+    tile("Muddati o'tgan qarz", fmtUZS(odU) + "<span class=\"unit\"> so'm</span>", (odD ? "$" + fmtUSD(odD) + " · " : "") + odClients.size + " ta mijoz" +
+      (odOn ? `<span class="hint">✓ Faqat muddati o'tganlar · bosing — hammasi</span>` : odU || odD ? `<span class="hint">Bosing — faqat muddati o'tganlar</span>` : ""),
+      (odU || odD ? "crit" : "") + (odU || odD || odOn ? " clk" : "") + (odOn ? " on" : ""), odU || odD ? ICON_CRIT : "");
+  // Muddati o'tgan kartochkasini bosish — "Faqat muddati o'tganlar" filtrini yoqadi/o'chiradi
+  const odTile = $("#kpis .kpi.clk");
+  if (odTile) {
+    odTile.tabIndex = 0; odTile.setAttribute("role", "button"); odTile.setAttribute("aria-pressed", odOn);
+    const go = () => { $("#fOverdue").checked = !odOn; S.shown = 100; S.sort = {k: "overdue", dir: 1}; renderDash();
+      if (!odOn) $("#tbl").closest(".card").scrollIntoView({behavior: "smooth", block: "start"}); };
+    odTile.onclick = go; odTile.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+  }
 }
 function renderBars(rows) {
   const isAdmin = S.user.role !== "agent";
@@ -852,6 +868,8 @@ $$("#adminTabs button").forEach(b => b.onclick = () => setAdminTab(b.dataset.a))
 async function loadUsers() {
   const [u, a] = await Promise.all([api("/api/admin/users"), api("/api/admin/agents")]);
   S.users = u.users; S.agents = a.agents; S.cities = a.cities || [];
+  const on = S.users.filter(x => x.online).length;
+  $("#onlineCount").innerHTML = on ? `<span class="badge good"><span class="dot"></span>${on} ta online</span>` : '<span class="muted">Hozir hech kim online emas</span>';
   if (!S.sources.length) { const d = await api("/api/debts"); S.sources = d.sources; }
   $("#usersBody").innerHTML = S.users.map(x => `<tr>
     <td><b>${esc(x.full_name)}</b>${x.active ? "" : ' <span class="badge crit">o\'chirilgan</span>'}</td>
@@ -861,7 +879,7 @@ async function loadUsers() {
       ? x.agents.map(a => `<span class="badge src" style="margin:1px">${esc(srcTitle(a.source))}: ${esc(a.agent)}</span>`).join(" ") + " " +
         x.cities.map(c => `<span class="badge warn" style="margin:1px">📍 ${esc(srcTitle(c.source))}: ${esc(c.city)}</span>`).join(" ")
       : '<span class="badge warn">Biriktirilmagan</span>'}</td>
-    <td class="hide-m small muted">${x.last_login ? fmtDate(x.last_login) + " " + x.last_login.slice(11, 16) : "—"}</td>
+    <td data-l="Faollik">${seenHtml(x)}</td>
     <td style="white-space:nowrap"><button class="btn sm" data-edit="${x.id}">Tahrirlash</button>
       ${x.id !== S.user.id ? `<button class="btn sm danger" data-del="${x.id}">O'chirish</button>` : ""}</td></tr>`).join("") ||
     '<tr><td colspan="6" class="empty">Akkauntlar yo\'q</td></tr>';
@@ -871,6 +889,20 @@ async function loadUsers() {
       async () => { await api("/api/admin/users/delete", {id: x.id}); loadUsers(); }, "O'chirish"); });
 }
 $("#addUserBtn").onclick = () => userForm(null);
+
+// Kim online / oxirgi marta qachon
+function seenHtml(x) {
+  if (x.online) return '<span class="badge good"><span class="dot"></span>Online</span>';
+  const a = x.seen_ago, t = x.last_seen || x.last_login;
+  if (a == null && !t) return '<span class="small muted">Hali kirmagan</span>';
+  let txt;
+  if (a == null) txt = fmtDate(t) + " " + t.slice(11, 16);
+  else if (a < 3600) txt = Math.max(1, Math.round(a / 60)) + " daqiqa oldin";
+  else if (a < 86400) txt = Math.floor(a / 3600) + " soat oldin";
+  else if (a < 7 * 86400) txt = Math.floor(a / 86400) + " kun oldin";
+  else txt = fmtDate(t) + " " + t.slice(11, 16);
+  return `<span class="small muted" title="${esc(t ? fmtDate(t) + " " + t.slice(11, 16) : "")}">Oxirgi marta: ${txt}</span>`;
+}
 
 // Ism bo'yicha mos agent nomlarini topish ("Tolipov Umidjon" ~ "Umid Tolipov")
 const norm = s => (s || "").toLowerCase().replace(/[ʻ’`ʼ‘']/g, "").replace(/[^a-zа-яё0-9]+/gi, " ").trim().split(/\s+/).filter(w => w.length >= 3);
@@ -1106,6 +1138,13 @@ $("#saveSetBtn").onclick = async () => { try { await api("/api/admin/settings", 
   }
   catch (e) { showAuth(false); $("#authErr").textContent = "Serverga ulanib bo'lmadi"; }
   setInterval(() => { if (S.user && !$("#dashView").classList.contains("hidden") && !document.hidden) loadDebts(); }, 5 * 60 * 1000);
+  // sahifa ochiq turganda serverga "men shu yerdaman" deb bildirib turadi (online holati uchun)
+  const ping = () => { if (S.user && !document.hidden) fetch("/api/ping").catch(() => {}); };
+  setInterval(ping, 60 * 1000);
+  document.addEventListener("visibilitychange", ping);
+  // admin "Akkauntlar" bo'limida turganda ro'yxat har 30 soniyada yangilanadi
+  setInterval(() => { if (S.user && S.user.role === "admin" && !document.hidden && !$("#adminView").classList.contains("hidden")
+    && S.adminTab === "users" && $("#modalBg").classList.contains("hidden")) loadUsers().catch(() => {}); }, 30 * 1000);
 })();
 </script>
 </body>
