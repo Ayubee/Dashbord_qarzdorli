@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Internet yo'q</title>
+<style>
+  :root { color-scheme: light dark; }
+  html, body { margin: 0; height: 100%; font: 15px/1.5 -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    background: #f3f4f8; color: #17181c; }
+  @media (prefers-color-scheme: dark) { html, body { background: #1d1e26; color: #f1f2f5; } .card { background: #14151b !important; } p { color: #a3a8b5 !important; } }
+  .wrap { min-height: 100%; display: grid; place-items: center; padding: 24px; box-sizing: border-box; }
+  .card { background: #fff; border-radius: 20px; padding: 28px 24px; max-width: 340px; text-align: center; box-shadow: 0 6px 18px rgba(23,28,45,.06); }
+  .ico { width: 56px; height: 56px; border-radius: 16px; background: #3e66f0; color: #fff; display: grid; place-items: center; margin: 0 auto 14px; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  p { margin: 0 0 18px; color: #636a78; font-size: 14px; }
+  button { border: 0; border-radius: 12px; background: #3e66f0; color: #fff; font: inherit; font-weight: 600; padding: 11px 22px; }
+</style>
+</head>
+<body>
+<div class="wrap"><div class="card">
+  <div class="ico"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 20h.01"/></svg></div>
+  <h1>Serverga ulanib bo'lmadi</h1>
+  <p>Internet aloqasini tekshiring va qayta urinib ko'ring.</p>
+  <button onclick="window.AQApp ? AQApp.retry() : location.reload()">Qayta urinish</button>
+</div></div>
+</body>
+</html>

@@ -2348,6 +2348,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    STATIC_TYPES = {".png": "image/png", ".webmanifest": "application/manifest+json",
+                    ".json": "application/json; charset=utf-8", ".apk": "application/vnd.android.package-archive"}
+
+    def _static(self, path):
+        """Ilova fayllari: manifest, ikonkalar, Android ilova (web/app). Faqat web papkasi ichidan, faqat ruxsat
+        etilgan turlar."""
+        root = os.path.realpath(WEB)
+        full = os.path.realpath(os.path.join(root, path.lstrip("/")))
+        ext = os.path.splitext(full)[1].lower()
+        if not full.startswith(root + os.sep) or ext not in self.STATIC_TYPES or not os.path.isfile(full):
+            return self._send(404, {"error": "Topilmadi"})
+        with open(full, "rb") as f:
+            data = f.read()
+        hdr = {"Content-Disposition": f'attachment; filename="{os.path.basename(full)}"'} if ext == ".apk" else None
+        return self._send(200, data, self.STATIC_TYPES[ext], hdr)
+
     def _token(self):
         for part in (self.headers.get("Cookie") or "").split(";"):
             if "=" in part:
@@ -2382,6 +2398,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path in ("/", "/index.html"):
                 with open(os.path.join(WEB, "index.html"), "rb") as f:
                     return self._send(200, f.read(), "text/html; charset=utf-8")
+            if path == "/manifest.webmanifest" or path.startswith(("/icons/", "/app/")):
+                return self._static(path)
             if path == "/api/state":
                 u = user_by_token(self._token())
                 setup = db.one("SELECT COUNT(*) AS n FROM users")["n"] == 0

@@ -9,3 +9,9 @@ data/
 __pycache__/
 *.pyc
 .claude/settings.local.json
+
+# Android: yig'ish fayllari va imzo kaliti (kalit loyihadan tashqarida saqlanadi, bu — ehtiyot uchun)
+android/build/
+*.jks
+*.keystore
+*.idsig

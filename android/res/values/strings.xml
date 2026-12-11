@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Qarzdorlik</string>
+    <!-- Ilova ochadigan sayt. Boshqa manzilga ko'chsa — shu yerda o'zgartirib, ilovani qayta yig'ing -->
+    <string name="app_url" translatable="false">https://dashbordqarzdorli-production.up.railway.app/</string>
+</resources>
