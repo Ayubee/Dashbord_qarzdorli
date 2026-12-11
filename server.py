@@ -658,6 +658,7 @@ COLS = ["ext_id", "order_no", "client_id", "client", "firm", "agent", "currency"
 
 SANITY_MIN_RATIO = 0.5   # yozuvlar soni yoki jami qarz oldingisining shu ulushidan pastga tushsa — shubhali
 SANITY_MIN_ROWS = 10     # bundan kam yozuvli valyutalar tekshirilmaydi (kichik ro'yxatda keskin o'zgarish tabiiy)
+SANITY_SMALL_ALL_GONE = 2   # kichik ro'yxatda: shuncha va undan ko'p qarz bir vaqtda hammasi yo'qolsa — shubhali
 
 
 class SuspiciousData(SourceError):
@@ -690,10 +691,16 @@ def check_sanity(key, rows):
             n, s = new.get(r["currency"], (0, 0.0))
             new[r["currency"]] = (n + 1, s + r["debt"])
     probs = []
-    for p in prev:
-        if p["n"] < SANITY_MIN_ROWS:
-            continue
+    prev_n = sum(p["n"] for p in prev)
+    if prev_n and not new:   # sayt umuman bo'sh qaytardi — ro'yxat qancha kichik bo'lmasin
+        probs.append(f"sayt bo'sh javob qaytardi (oldin {prev_n} ta qarz yozuvi bor edi)")
+    for p in [] if probs else prev:
         n, s = new.get(p["currency"], (0, 0.0))
+        if p["n"] < SANITY_MIN_ROWS:
+            # kichik ro'yxat: bir nechta qarz bir vaqtda yopilishi tabiiy, lekin hammasi birdan yo'qolsa — shubhali
+            if n == 0 and p["n"] >= SANITY_SMALL_ALL_GONE:
+                probs.append(f"{p['currency']} bo'yicha {p['n']} ta qarzning hammasi birdan yo'qoldi")
+            continue
         if n < p["n"] * SANITY_MIN_RATIO or s < p["s"] * SANITY_MIN_RATIO:
             probs.append(f"{n} ta yozuv, {fmt_money(s, p['currency'])} "
                          f"(oldin {p['n']} ta, {fmt_money(p['s'], p['currency'])})")
@@ -1430,21 +1437,30 @@ def in_scope(scope, r):
 
 
 FAILS = {}
-FAIL_LIMIT, FAIL_WINDOW = 10, 600   # 10 daqiqada 10 ta noto'g'ri urinish
+FAIL_WINDOW = 600     # 10 daqiqa
+FAIL_LIMIT = 10       # bitta IP'dan 10 daqiqada 10 ta noto'g'ri urinish
+LOGIN_FAIL_LIMIT = 30  # bitta akkauntga (hamma IP'lardan) 10 daqiqada 30 ta — tarqoq parol terishga qarshi
+KNOWN_IPS = {}        # user_id -> shu akkauntga muvaffaqiyatli kirilgan IP'lar (xotirada)
+# Server proksi ortida (Railway) ishlasa — mijoz IP'si proksi qo'ygan sarlavhadan olinadi
+TRUST_PROXY = ON_RAILWAY or os.environ.get("TRUST_PROXY") == "1"
 
 
-def too_many_fails(*keys):
-    """keys: IP va "u:<login>". IP'ni X-Forwarded-For orqali soxtalashtirish mumkin, shuning uchun login bo'yicha
-    ham hisoblanadi — bitta akkauntga parol terib ko'rish IP almashtirib ham 10 tadan oshmaydi."""
+def too_many_fails(key, limit):
     t = time.time()
     if len(FAILS) > 5000:   # xotira cheksiz o'smasin
         for k in [k for k, v in FAILS.items() if not v or t - v[-1] >= FAIL_WINDOW]:
             FAILS.pop(k, None)
-    hit = False
-    for k in keys:
-        FAILS[k] = [x for x in FAILS.get(k, []) if t - x < FAIL_WINDOW]
-        hit = hit or len(FAILS[k]) >= FAIL_LIMIT
-    return hit
+    FAILS[key] = [x for x in FAILS.get(key, []) if t - x < FAIL_WINDOW]
+    return len(FAILS[key]) >= limit
+
+
+def login_blocked(ip, ukey, u):
+    """IP bo'yicha cheklov — har doim. Akkaunt bo'yicha cheklov (IP almashtirib parol terishga qarshi) — shu
+    akkauntga avval kirilgan IP'dan kelgan urinishga ta'sir qilmaydi: begona odam ataylab xato kiritib, xodimni
+    (yoki adminni) o'z qurilmasidan kirolmaydigan qilib qo'ya olmaydi."""
+    if too_many_fails(ip, FAIL_LIMIT):
+        return True
+    return too_many_fails(ukey, LOGIN_FAIL_LIMIT) and not (u and ip in KNOWN_IPS.get(u["id"], ()))
 
 
 # ============================================================== API
@@ -2348,7 +2364,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return json.loads(raw.decode("utf-8")) if raw else {}
 
     def _ip(self):
-        return (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+        """Mijoz IP'si. X-Forwarded-For'ning birinchi qiymatini so'rov yuboruvchining o'zi yozadi — unga ishonilmaydi.
+        Proksi ortida: proksi qo'ygan X-Real-IP, bo'lmasa X-Forwarded-For'ning oxirgi qiymati (uni proksi qo'shadi)."""
+        if TRUST_PROXY:
+            real = (self.headers.get("X-Real-IP") or "").strip()
+            if real:
+                return real
+            xff = [x.strip() for x in (self.headers.get("X-Forwarded-For") or "").split(",") if x.strip()]
+            if xff:
+                return xff[-1]
+        return self.client_address[0]
 
     def do_GET(self):
         p = urlparse(self.path)
@@ -2413,14 +2438,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 ip = self._ip()
                 uname = str(b.get("username") or "").strip()
                 ukey = "u:" + uname.lower()
-                if too_many_fails(ip, ukey):
-                    return self._send(429, {"error": "Ko'p noto'g'ri urinish. 10 daqiqadan keyin qayta urinib ko'ring."})
                 u = db.one("SELECT * FROM users WHERE username=?", (uname,))
+                if login_blocked(ip, ukey, u):
+                    return self._send(429, {"error": "Ko'p noto'g'ri urinish. 10 daqiqadan keyin qayta urinib ko'ring."})
                 if not u or not check_pw(u, str(b.get("password") or "")):
                     FAILS.setdefault(ip, []).append(time.time())
                     FAILS.setdefault(ukey, []).append(time.time())
                     return self._send(401, {"error": "Login yoki parol noto'g'ri"})
                 FAILS.pop(ukey, None)
+                ips = KNOWN_IPS.setdefault(u["id"], set())
+                if len(ips) < 50:
+                    ips.add(ip)
                 if not u["active"]:
                     return self._send(403, {"error": "Akkaunt o'chirilgan. Adminga murojaat qiling."})
                 return self._login_ok(u["id"])
