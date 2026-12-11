@@ -1,3 +1,11 @@
+# Baza va zaxira nusxalari: ichida sayt (SalesDoc/Linko) parollari va mijozlar ma'lumoti bor — GitHub'ga YUKLANMAYDI
 data/
+*.db
+*.db-wal
+*.db-shm
+*.db.tmp
+.env
+
 __pycache__/
 *.pyc
+.claude/settings.local.json

@@ -18,6 +18,7 @@
   --text-primary: #17181c; --text-secondary: #636a78; --text-muted: #8f96a3;
   --accent: #3e66f0; --accent-strong: #2c50d4; --accent-soft: #edf1fe; --on-accent: #ffffff;
   --series-1: #3e66f0; --series-1-soft: #dfe6fd; --track: #eef0f6;
+  --series-2: #e8692a; --series-muted: #c3c8d4; --grid: #eceef3; --axis: #cfd3dd;
   --good: #12a150; --good-text: #0b7a3b; --warning: #f2a516; --warn-text: #94600a; --critical: #e0383b; --critical-text: #b8262a;
   --critical-soft: #fdeeee; --warning-soft: #fff5e1; --good-soft: #e7f6ed;
   --shadow: 0 1px 2px rgba(23,28,45,.04), 0 6px 18px rgba(23,28,45,.05);
@@ -30,6 +31,7 @@
   --text-primary: #f1f2f5; --text-secondary: #a3a8b5; --text-muted: #7a7f8c;
   --accent: #5b7cfa; --accent-strong: #7d97fb; --accent-soft: #212844; --on-accent: #ffffff;
   --series-1: #5b7cfa; --series-1-soft: #2a3460; --track: #23242e;
+  --series-2: #e8692a; --series-muted: #444857; --grid: #262833; --axis: #3a3d4a;
   --good: #2fbf6b; --good-text: #4fd486; --warning: #f2b02e; --warn-text: #f2c062; --critical: #f0484b; --critical-text: #ff7b7d;
   --critical-soft: #35191c; --warning-soft: #33290f; --good-soft: #14301f;
   --shadow: 0 1px 2px rgba(0,0,0,.35);
@@ -155,7 +157,7 @@ main { max-width: 1480px; width: 100%; margin: 0 auto; padding: 18px 28px 32px; 
 .ico-crit { width: 14px; height: 14px; flex: none; }
 
 /* --- muddat holati (donut + holat kartochkalari) --- */
-.status-row { display: grid; grid-template-columns: minmax(250px, 1.05fr) repeat(3, minmax(0, 1fr)); gap: 16px; }
+.status-row { display: grid; grid-template-columns: minmax(300px, 1.2fr) repeat(3, minmax(0, 1fr)); gap: 16px; }
 .donut-card { padding: 18px 20px; display: flex; align-items: center; gap: 18px; }
 .donut-card h2 { margin: 0 0 4px; font-size: 16px; font-weight: 650; }
 .donut { position: relative; width: 118px; height: 118px; flex: none; }
@@ -295,8 +297,67 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
 .tbl a { color: var(--accent-strong); text-decoration: none; }
 .tbl a:hover { text-decoration: underline; }
 /* chap menyu bilan jadvalga joy kamroq: ikkinchi darajali ustunlar yashiriladi */
-@media (max-width: 1320px) { .hide-t { display: none; } }
+@media (max-width: 1480px) { .hide-t { display: none; } }
 /* katta planshet: holat qatori 2x2 */
+/* --- mijoz to'lov intizomi --- */
+.disc { padding: 0 12px 8px; font-size: 12px; color: var(--text-secondary); }
+.mc-orders .disc { padding: 2px 0 6px; }
+.disc b { color: var(--text-primary); font-weight: 600; }
+
+/* --- qarz yoshi va dinamika --- */
+.viz-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 16px; }
+.viz-row > .card { min-width: 0; }
+#ageBars .bar-row { grid-template-columns: minmax(120px, 170px) 1fr minmax(110px, auto); }
+.bar-fill.muted { background: var(--series-muted); }
+.bar-name .ico-crit, .bar-name svg { vertical-align: -2px; color: var(--critical); width: 14px; height: 14px; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.lkey { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.trend { position: relative; }
+.trend svg { display: block; width: 100%; height: 230px; overflow: visible; }
+.trend svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.trend text { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.trend .endlbl { fill: var(--text-primary); font-size: 12px; font-weight: 600; }
+.trend .empty { padding: 40px 12px; text-align: center; color: var(--text-secondary); }
+.tip .r .k { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+.tip .r b { display: inline; margin: 0; font-size: 12px; }
+details.tview { margin-top: 8px; }
+details.tview summary { cursor: pointer; font-size: 12px; color: var(--text-secondary); }
+details.tview .tbl-wrap { max-height: 240px; margin-top: 6px; }
+
+/* --- kredit limiti --- */
+.lim { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
+.lim .m { width: 48px; height: 6px; border-radius: 99px; background: var(--track); overflow: hidden; flex: none; }
+.lim .m i { display: block; height: 100%; background: var(--series-1); border-radius: 99px; }
+.limbox { margin: 0 12px 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface-1); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.limbox .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.limbox .lim .m { width: 120px; height: 8px; }
+.limbox .why { font-size: 12px; color: var(--text-secondary); line-height: 1.45; }
+.limbox + .limbox { margin-top: -4px; }
+.mc-orders .limbox { margin: 4px 0 8px; }
+.lmlog { font-size: 12px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow: auto; }
+.lmlog b { color: var(--text-primary); font-weight: 600; }
+.st-card.lmt .st-ico { background: var(--accent-soft); color: var(--accent); } .st-card.lmt .st-bar i { background: var(--accent); }
+.st-card.lmt.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+
+/* --- sozlamalar: limit qoidalari, Telegram --- */
+.pol { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 12px; }
+.set-h { font-size: 15px; font-weight: 650; color: var(--text-primary); margin: 8px 0 0; }
+.set-sep { border-top: 1px solid var(--border); }
+.tg-steps { margin: 0; padding-left: 20px; font-size: 13px; color: var(--text-secondary); line-height: 1.65; }
+.tg-steps b { color: var(--text-primary); }
+.tg-link { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-top: 10px; }
+.tg-log { font-size: 12px; }
+.tg-log td { padding: 4px 8px; }
+@media (max-width: 1200px) { .viz-row { grid-template-columns: 1fr; } }
+@media (max-width: 700px) {
+  .viz-row { gap: 12px; }
+  #ageBars .bar-row { grid-template-columns: 1fr auto; }
+  .legend { gap: 10px; }
+  .trend svg { height: 200px; }
+}
 @media (max-width: 1200px) {
   .status-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .donut-card { grid-column: 1 / -1; }
@@ -420,6 +481,7 @@ body { overflow-x: clip; }
   <header class="head">
     <div><h1 id="pageTitle">Dashboard</h1><div class="date"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg><span id="pageDate"></span></div></div>
     <div class="spacer"></div>
+    <button class="btn sm hidden" id="tgBtn">Telegram</button>
     <div class="syncchip" id="syncChip"></div>
     <div class="who"><span class="av" id="whoAv"></span><div><b id="whoName"></b><span id="whoRole"></span></div></div>
   </header>
@@ -432,8 +494,26 @@ body { overflow-x: clip; }
       <input class="inp search" id="q" placeholder="Mijoz, firma, telefon yoki hudud bo'yicha qidirish…" type="search">
       <select class="inp" id="fSource"><option value="">Barcha manbalar</option></select>
       <select class="inp" id="fAgent"><option value="">Barcha agentlar</option></select>
-      <select class="inp" id="fStatus"><option value="">Barcha holatlar</option><option value="od">Muddati o'tgan</option>
-        <option value="soon">3 kun ichida</option><option value="ok">Muddatida</option><option value="pend">To'lov kutilmoqda</option></select>
+      <select class="inp" id="fAge" aria-label="Qarz yoshi">
+        <option value="">Barcha muddatlar</option>
+        <option value="od">Muddati o'tganlar (hammasi)</option>
+        <option value="b1">1–15 kun o'tgan</option>
+        <option value="b2">16–30 kun o'tgan</option>
+        <option value="b3">31–60 kun o'tgan</option>
+        <option value="b4">61–90 kun o'tgan</option>
+        <option value="b5">90 kundan ko'p o'tgan</option>
+        <option value="ok">Muddatida</option>
+        <option value="soon">3 kun ichida tugaydi</option>
+        <option value="unk">Muddati noma'lum</option>
+        <option value="pend">To'lov kutilmoqda</option>
+      </select>
+      <select class="inp" id="fLim" aria-label="Kredit limiti">
+        <option value="">Barcha limitlar</option>
+        <option value="over">Limitdan oshganlar</option>
+        <option value="cash">Faqat naqd (limit 0)</option>
+        <option value="near">Limitga yaqinlar</option>
+      </select>
+      <div class="seg" id="chartCur" role="group" aria-label="Grafiklar valyutasi"><button data-c="UZS" class="on">So'm</button><button data-c="USD">Dollar</button></div>
       <button class="btn sm" id="resetBtn">Tozalash</button>
       <div class="spacer"></div>
       <button class="btn sm" id="csvBtn">Excel (CSV)</button>
@@ -446,6 +526,19 @@ body { overflow-x: clip; }
     <div class="kpis" id="kpis"></div>
     <div class="status-row" id="statusRow"></div>
 
+    <div class="viz-row">
+      <div class="card" id="ageCard">
+        <div class="card-h"><h2>Qarz yoshi</h2><span class="muted small" id="ageSub"></span></div>
+        <div class="card-b"><div class="bars" id="ageBars"></div></div>
+      </div>
+      <div class="card" id="trendCard">
+        <div class="card-h"><h2>Qarz dinamikasi</h2><span class="muted small" id="trendSub"></span><div class="spacer"></div>
+          <div class="legend" id="trendLegend"></div></div>
+        <div class="card-b"><div class="trend" id="trend"></div>
+          <details class="tview hidden" id="trendTv"><summary>Jadval ko'rinishi</summary><div class="tbl-wrap" id="trendTable"></div></details></div>
+      </div>
+    </div>
+
     <div class="card hidden" id="payCard">
       <div class="card-h"><h2>To'lovlar</h2><span class="muted small" id="payCount"></span><div class="spacer"></div>
         <div class="seg" id="payFlt"><button data-f="pending" class="on">Kutilmoqda</button><button data-f="all">Hammasi</button></div></div>
@@ -456,9 +549,7 @@ body { overflow-x: clip; }
     </div>
 
     <div class="card" id="chartCard">
-      <div class="card-h"><h2 id="chartTitle">Agentlar bo'yicha qarz</h2><div class="spacer"></div>
-        <div class="seg" id="chartCur"><button data-c="UZS" class="on">So'm</button><button data-c="USD">Dollar</button></div>
-      </div>
+      <div class="card-h"><h2 id="chartTitle">Agentlar bo'yicha qarz</h2></div>
       <div class="card-b"><div class="bars" id="bars"></div></div>
     </div>
 
@@ -482,6 +573,7 @@ body { overflow-x: clip; }
             <th data-k="uzs" class="num">Qarz, so'm</th>
             <th data-k="usd" class="num usdCol">Qarz, $</th>
             <th data-k="overdue">Muddat</th>
+            <th data-k="limit" class="hide-m" title="Mijoz qarzi kredit limitining qancha qismi">Limit</th>
           </tr></thead>
           <tbody></tbody>
         </table></div>
@@ -544,7 +636,29 @@ body { overflow-x: clip; }
           <input class="inp" id="syncMin" type="number" min="2" max="1440"></label>
         <label class="fld">Agent kiritgan to'lov necha kun ichida tasdiqlanmasa "Kechikmoqda" deb belgilansin
           <input class="inp" id="payWait" type="number" min="1" max="60"></label>
+      </div>
+      <div class="card-b" style="display:flex;flex-direction:column;gap:10px;max-width:860px;padding-top:0">
+        <h3 class="set-h">Kredit limiti qoidalari</h3>
+        <p class="muted small" style="margin:0;line-height:1.5">Tizim taklif qiladigan limit = mijozning oylik nasiya xaridi × (to'lov muddati / 30) ×
+          intizom koeffitsienti. Oylik xarid tizim kuzatgan yuklardan (kuzatuv qisqa bo'lsa — hozirgi qarzdan) olinadi.
+          Koeffitsient so'nggi 90 kunda o'z vaqtida yopilgan qarzlar ulushiga qarab tanlanadi: a'lo — 90%+ va kechikish 3 kungacha,
+          yaxshi — 70%+, o'rta — 40%+, yomon — undan kam yoki 30 kundan ko'p kechikkan. 90 kundan ko'p kechikkan mijoz — faqat naqd.
+          Admin istalgan mijozga limitni qo'lda qo'yishi mumkin (mijoz qatorini oching).</p>
+        <div class="pol">
+          <label class="fld">A'lo intizom koeffitsienti<input class="inp" data-pol="k_excellent" type="number" step="0.1" min="0" max="5"></label>
+          <label class="fld">Yaxshi intizom<input class="inp" data-pol="k_good" type="number" step="0.1" min="0" max="5"></label>
+          <label class="fld">O'rta intizom<input class="inp" data-pol="k_mid" type="number" step="0.1" min="0" max="5"></label>
+          <label class="fld">Yomon intizom<input class="inp" data-pol="k_bad" type="number" step="0.1" min="0" max="5"></label>
+          <label class="fld" title="Kuzatuv boshlangandan keyin paydo bo'lgan mijoz shuncha kun &quot;yangi&quot; hisoblanadi">Yangi mijoz muddati, kun<input class="inp" data-pol="new_days" type="number" min="0" max="365"></label>
+          <label class="fld">Yangi mijoz limiti, so'm<input class="inp" data-pol="new_cap_uzs" type="number" min="0" step="100000"></label>
+          <label class="fld">Yangi mijoz limiti, $<input class="inp" data-pol="new_cap_usd" type="number" min="0" step="10"></label>
+          <label class="fld">"Limitga yaqin" — necha foizdan<input class="inp" data-pol="warn_pct" type="number" min="50" max="100"></label>
+        </div>
         <div><button class="btn primary" id="saveSetBtn">Saqlash</button> <span id="setMsg" class="ok-msg"></span></div>
+      </div>
+      <div class="card-b set-sep" style="display:flex;flex-direction:column;gap:10px;max-width:860px">
+        <h3 class="set-h" style="margin-top:0">Telegram bot</h3>
+        <div id="tgSet" style="display:flex;flex-direction:column;gap:10px"></div>
       </div>
     </section>
   </main>
@@ -591,12 +705,13 @@ async function api(path, body) {
   const r = await fetch(path, opt);
   let j = {}; try { j = await r.json(); } catch (e) {}
   if (r.status === 401 && !path.includes("/login") && !path.includes("/password")) { showAuth(false); throw new Error(j.error || "Avval tizimga kiring"); }
-  if (!r.ok) throw new Error(j.error || ("Xato: HTTP " + r.status));
+  if (!r.ok) { const err = new Error(j.error || ("Xato: HTTP " + r.status)); err.data = j; throw err; }
   return j;
 }
 
 const S = { user: null, rows: [], sources: [], clients: [], sort: {k: "uzs", dir: -1}, shown: 100, open: new Set(),
-  chartCur: "UZS", adminTab: "users", users: [], agents: [], cities: [], pending: {}, payments: [], payFlt: "pending", waitDays: 3 };
+  chartCur: "UZS", adminTab: "users", users: [], agents: [], cities: [], pending: {}, payments: [], payFlt: "pending", waitDays: 3,
+  disc: {}, hist: null, histKey: null, histSince: "", histDays: 90, limits: {}, limSt: new Map(), limWarn: 90 };
 const ROLE_NAME = {admin: "Admin", agent: "Agent", courier: "Dostavshik"};
 
 /* ================= Kirish ================= */
@@ -653,6 +768,9 @@ async function loadDebts() {
   try {
     const j = await api("/api/debts");
     S.rows = j.rows; S.sources = j.sources; S.pending = j.pending || {};
+    S.disc = j.discipline || {}; S.histSince = j.history_since || ""; S.histDays = j.history_days || 90; S.histKey = null;
+    S.limits = j.limits || {}; S.limWarn = j.limit_warn || 90; S.limSt = limStates();
+    S.tg = j.tg || {}; renderTgBtn();
     loadPayments();
     $("#scopeEmpty").classList.toggle("hidden", !j.scope_empty);
     renderSyncChip(j.sources, j.sync);
@@ -682,13 +800,51 @@ function fillFilters() {
 // Admin uchun: akkauntga biriktirilgan bo'lsa — akkaunt nomi, bo'lmasa saytdagi nom
 const agentLabel = r => r.owner || r.agent;
 
+// Qarz yoshi guruhlari (har bir buyurtma / balans qatori bo'yicha: muddatidan necha kun o'tgan)
+const AGES = [
+  {k: "ok", name: "Muddatida"},
+  {k: "b1", name: "1–15 kun o'tgan", od: true},
+  {k: "b2", name: "16–30 kun o'tgan", od: true},
+  {k: "b3", name: "31–60 kun o'tgan", od: true},
+  {k: "b4", name: "61–90 kun o'tgan", od: true},
+  {k: "b5", name: "90 kundan ko'p", od: true},
+  {k: "unk", name: "Muddati noma'lum"}];
+const ageOf = r => { const d = r.day_exp; if (d == null) return "unk"; if (d >= 0) return "ok";
+  const o = -d; return o <= 15 ? "b1" : o <= 30 ? "b2" : o <= 60 ? "b3" : o <= 90 ? "b4" : "b5"; };
+const ageName = k => (AGES.find(a => a.k === k) || {}).name || "";
 // Muddat holati: od — o'tgan, soon — 0..3 kun qoldi, ok — 3 kundan ko'p
 const stOf = r => r.day_exp == null ? "" : r.day_exp < 0 ? "od" : r.day_exp <= 3 ? "soon" : "ok";
-const hasPend = r => { const k = r.source + "|" + (r.client_id || r.client) + "|"; return !!(S.pending[k + "UZS"] || S.pending[k + "USD"]); };
-const stMatch = (r, st) => !st || (st === "pend" ? hasPend(r) : stOf(r) === st);
-function filtered(noStatus) {
-  const q = $("#q").value.trim().toLowerCase(), fs = $("#fSource").value, fa = $("#fAgent").value, st = noStatus ? "" : $("#fStatus").value;
-  return S.rows.filter(r => (!fs || r.source === fs) && (!fa || agentLabel(r) === fa) && stMatch(r, st)
+const hasPend = r => !!((S.pending[r.source + "|" + (r.client_id || r.client)] || {})[r.agent || ""]);
+const ageMatch = (r, a) => !a || (a === "od" || a === "soon" ? stOf(r) === a : a === "pend" ? hasPend(r) : ageOf(r) === a);
+
+// Kredit limiti (server hisoblaydi, mijoz × valyuta). Mijoz holati — valyutalar ichida eng yomoni:
+// cash — limit 0 (faqat naqd), over — limitdan oshgan, near — limitga yaqin (sozlamadagi foizdan), ok
+const LIMRANK = {ok: 1, near: 2, over: 3, cash: 4};
+const limOf = (src, ck) => S.limits[src + "|" + ck] || {};
+function limStates() {
+  const m = new Map();
+  for (const [k, L] of Object.entries(S.limits)) {
+    let st = "", pct = -1, over = {};
+    for (const [cur, x] of Object.entries(L)) {
+      const s = x.limit <= 0 ? (x.used > 0 ? "cash" : "ok") : x.over > 0 ? "over" : x.pct >= S.limWarn ? "near" : "ok";
+      if (LIMRANK[s] > (LIMRANK[st] || 0)) st = s;
+      pct = Math.max(pct, x.limit > 0 ? x.pct : x.used > 0 ? 1e4 : 0);
+      if (x.over > 0) over[cur] = x.over;
+    }
+    m.set(k, {st, pct, over});
+  }
+  return m;
+}
+const limSt = (src, ck) => S.limSt.get(src + "|" + ck) || {};
+const limMatch = (r, f) => { if (!f) return true; const st = limSt(r.source, r.client_id || r.client).st;
+  return f === "over" ? st === "over" || st === "cash" : st === f; };
+const fmtCur = (cur, v) => cur === "USD" ? "$" + fmtUSD(v) : fmtUZS(v) + " so'm";
+
+// skipAge — qarz yoshi kartochkasi uchun: u yoshi filtridan tashqari hamma filtrni oladi (guruhlar orasida o'tish uchun)
+function filtered(skipAge) {
+  const q = $("#q").value.trim().toLowerCase(), fs = $("#fSource").value, fa = $("#fAgent").value, age = skipAge ? "" : $("#fAge").value;
+  const fl = $("#fLim").value;
+  return S.rows.filter(r => (!fs || r.source === fs) && (!fa || agentLabel(r) === fa) && ageMatch(r, age) && limMatch(r, fl)
     && (!q || [r.client, r.firm, r.phone, r.city, r.agent, r.order_no].some(v => (v || "").toLowerCase().includes(q))));
 }
 function groupClients(rows) {
@@ -696,12 +852,14 @@ function groupClients(rows) {
   for (const r of rows) {
     const k = r.source + "|" + (r.client_id || r.client) + "|" + r.agent;
     let c = m.get(k);
-    if (!c) { const ck = r.client_id || r.client, pd = cur => (S.pending[r.source + "|" + ck + "|" + cur] || {}).sum || 0;
-      c = {key: k, ck, client: r.client, firm: r.firm, agent: agentLabel(r), source: r.source, city: r.city, phone: r.phone,
+    // kutilayotgan to'lov — shu agent qatoridan kiritilgani (bir mijozda 2 agent bo'lsa, ikki marta sanalmaydi)
+    if (!c) { const ck = r.client_id || r.client, pd = cur => ((((S.pending[r.source + "|" + ck] || {})[r.agent || ""]) || {})[cur] || {}).sum || 0;
+      c = {key: k, ck, client: r.client, firm: r.firm, agent: agentLabel(r), siteAgent: r.agent || "", source: r.source, city: r.city, phone: r.phone,
       uzs: 0, usd: 0, orders: [], overdue: null, odUZS: 0, odUSD: 0, pUZS: pd("UZS"), pUSD: pd("USD")}; m.set(k, c); }
     if (r.currency === "USD") c.usd += r.debt; else c.uzs += r.debt;
     c.orders.push(r);
     if (!c.phone && r.phone) c.phone = r.phone;
+    if (r.age_unknown) c.unk = true;
     if (r.day_exp != null) {
       c.overdue = c.overdue == null ? r.day_exp : Math.min(c.overdue, r.day_exp);
       if (r.day_exp < 0) { if (r.currency === "USD") c.odUSD += r.debt; else c.odUZS += r.debt; }
@@ -710,51 +868,69 @@ function groupClients(rows) {
   return [...m.values()];
 }
 function renderDash() {
-  const base = filtered(true), st = $("#fStatus").value;
-  const rows = st ? base.filter(r => stMatch(r, st)) : base;
+  const rows = filtered();
   S.clients = groupClients(rows);
-  renderKpis(rows); renderStatus(base); renderBars(rows); renderTable();
+  const base = filtered(true);
+  renderKpis(rows); renderStatus(base); renderAge(base); renderBars(rows); renderTable(); loadHistory();
 }
+// Holat kartochkasi / KPI bosilganda — filtr yoqiladi yoki o'chiriladi
 function setStatus(st) {
-  $("#fStatus").value = $("#fStatus").value === st ? "" : st;
-  S.shown = 100; if ($("#fStatus").value === "od") S.sort = {k: "overdue", dir: 1};
+  if (st === "lim") $("#fLim").value = $("#fLim").value === "over" ? "" : "over";
+  else $("#fAge").value = $("#fAge").value === st ? "" : st;
+  S.shown = 100;
+  if ($("#fAge").value === "od") S.sort = {k: "overdue", dir: 1}; else if (st === "lim" && $("#fLim").value) S.sort = {k: "limit", dir: -1};
   renderDash();
-  if ($("#fStatus").value) $("#tbl").closest(".card").scrollIntoView({behavior: "smooth", block: "start"});
+  if (st === "lim" ? $("#fLim").value : $("#fAge").value) $("#tbl").closest(".card").scrollIntoView({behavior: "smooth", block: "start"});
 }
-const ST = [["od", "Muddati o'tgan", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>', "var(--critical)"],
-  ["soon", "3 kun ichida", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>', "var(--warning)"],
-  ["ok", "Muddatida", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>', "var(--good)"]];
+const ST_ICO = {
+  od: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>',
+  soon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  lim: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 4.5-5.5"/></svg>'};
+const ST = [["od", "Muddati o'tgan", "var(--critical)"], ["soon", "3 kun ichida", "var(--warning)"], ["ok", "Muddatida", "var(--good)"]];
 function renderStatus(rows) {
   const g = {od: {n: new Set(), uzs: 0, usd: 0}, soon: {n: new Set(), uzs: 0, usd: 0}, ok: {n: new Set(), uzs: 0, usd: 0}};
   for (const r of rows) { const s = stOf(r); if (!s) continue;
     g[s].n.add(r.source + "|" + (r.client_id || r.client) + "|" + r.agent); if (r.currency === "USD") g[s].usd += r.debt; else g[s].uzs += r.debt; }
-  const useUSD = !(g.od.uzs + g.soon.uzs + g.ok.uzs) && (g.od.usd + g.soon.usd + g.ok.usd) > 0, key = useUSD ? "usd" : "uzs";
+  const useUSD = S.chartCur === "USD", key = useUSD ? "usd" : "uzs";
   const tot = g.od[key] + g.soon[key] + g.ok[key];
-  $("#statusRow").classList.toggle("hidden", !tot);
-  if (!tot) return;
-  const cur = $("#fStatus").value, pct = s => tot ? g[s][key] / tot * 100 : 0;
+  $("#statusRow").classList.toggle("hidden", !rows.length);
+  if (!rows.length) return;
+  const age = $("#fAge").value, limOn = $("#fLim").value === "over", pct = s => tot ? g[s][key] / tot * 100 : 0;
   const F = useUSD ? v => "$" + fmtShort(v) : v => fmtShort(v);
   // donut: 3 holat, segmentlar orasida 1.2% bo'shliq
-  let off = 0; const arcs = ST.map(([s, , , col]) => { const p = pct(s); if (p <= 0) return "";
+  let off = 0; const arcs = ST.map(([s, , col]) => { const p = pct(s); if (p <= 0) return "";
     const len = Math.max(p - (p > 1.5 ? 1.2 : 0), .4), h = `<circle r="15.9155" cx="18" cy="18" fill="none" stroke="${col}" stroke-width="4.2" stroke-linecap="butt" stroke-dasharray="${len} ${100 - len}" stroke-dashoffset="${-off}"/>`;
     off += p; return h; }).join("");
   const donut = `<div class="card donut-card"><div class="donut"><svg viewBox="0 0 36 36"><circle r="15.9155" cx="18" cy="18" fill="none" stroke="var(--track)" stroke-width="4.2"/>${arcs}</svg>
       <div class="c"><div><b>${F(tot)}</b><span>${useUSD ? "dollar" : "so'm"} qarz</span></div></div></div>
-    <div style="min-width:0"><h2>Muddat holati</h2><div class="donut-leg">${ST.map(([s, l, , col]) => `<div><i style="background:${col}"></i>${l} — <b>${Math.round(pct(s))}%</b></div>`).join("")}</div></div></div>`;
-  $("#statusRow").innerHTML = donut + ST.map(([s, l, ico]) => { const x = g[s], p = Math.round(pct(s));
-    return `<button type="button" class="st-card ${s} ${cur === s ? "on" : ""}" data-st="${s}" aria-pressed="${cur === s}">
-      <div class="st-top"><span class="st-ico">${ico}</span>${l}<span class="st-n">${x.n.size} mijoz</span></div>
-      <div class="st-val" title="${fmtUZS(x.uzs)} so'm">${fmtUZS(x.uzs)}<span class="unit"> so'm</span></div>
-      ${x.usd ? `<div class="st-usd">$${fmtUSD(x.usd)}</div>` : ""}
-      <div class="st-bar"><i style="width:${pct(s).toFixed(1)}%"></i></div>
-      <div class="st-foot"><span><b>${p}%</b> qarzning</span><span>${cur === s ? "✓ tanlangan" : "bosing — filtr"}</span></div></button>`; }).join("");
+    <div style="min-width:0"><h2>Muddat holati</h2><div class="donut-leg">${ST.map(([s, l, col]) => `<div><i style="background:${col}"></i>${l} — <b>${Math.round(pct(s))}%</b></div>`).join("")}</div></div></div>`;
+  const card = (s, l, on, cnt, uzs, usd, p, foot) => `<button type="button" class="st-card ${s === "lim" ? "lmt" : s} ${on ? "on" : ""}" data-st="${s}" aria-pressed="${on}">
+      <div class="st-top"><span class="st-ico">${ST_ICO[s]}</span>${l}<span class="st-n">${cnt} mijoz</span></div>
+      <div class="st-val" title="${fmtUZS(uzs)} so'm">${fmtUZS(uzs)}<span class="unit"> so'm</span></div>
+      ${usd ? `<div class="st-usd">$${fmtUSD(usd)}</div>` : ""}
+      <div class="st-bar"><i style="width:${Math.min(100, p).toFixed(1)}%"></i></div>
+      <div class="st-foot"><span>${foot}</span><span>${on ? "✓ tanlangan" : "bosing — filtr"}</span></div></button>`;
+  const stCard = s => card(s, ST.find(x => x[0] === s)[1], age === s, g[s].n.size, g[s].uzs, g[s].usd, pct(s), `<b>${Math.round(pct(s))}%</b> qarzning`);
+  // 3-kartochka: limitlar bo'lsa — "Limitdan oshgan", bo'lmasa — "Muddatida"
+  let third = stCard("ok");
+  if (Object.keys(S.limits).length) {
+    const ck = new Set(rows.map(r => r.source + "|" + (r.client_id || r.client)));
+    let n = 0, cash = 0, near = 0, oU = 0, oD = 0;
+    for (const k of ck) { const x = S.limSt.get(k); if (!x) continue;
+      if (x.st === "over" || x.st === "cash") { n++; if (x.st === "cash") cash++; oU += x.over.UZS || 0; oD += x.over.USD || 0; }
+      else if (x.st === "near") near++; }
+    third = card("lim", "Limitdan oshgan", limOn, n, oU, oD, ck.size ? n / ck.size * 100 : 0,
+      [cash ? `<b>${cash}</b> faqat naqd` : "", near ? `<b>${near}</b> yaqin` : ""].filter(Boolean).join(" · ") || "hammasi limit ichida");
+  }
+  $("#statusRow").innerHTML = donut + stCard("od") + stCard("soon") + third;
   $$("#statusRow [data-st]").forEach(b => b.onclick = () => setStatus(b.dataset.st));
 }
 function renderKpis(rows) {
   let uzs = 0, usd = 0;
   for (const r of rows) { if (r.currency === "USD") usd += r.debt; else uzs += r.debt; }
   let pU = 0, pD = 0, pN = 0; for (const c of S.clients) { pU += c.pUZS; pD += c.pUSD; if (c.pUZS || c.pUSD) pN++; }
-  const pOn = $("#fStatus").value === "pend";
+  const pOn = $("#fAge").value === "pend";
   const tile = (lbl, ico, val, sub, cls = "") =>
     `<div class="card kpi ${cls}"><div class="lbl">${lbl}<span class="ico">${ico}</span></div><div class="val" title="${esc(val.replace(/<[^>]+>/g, ""))}">${val}</div><div class="sub">${sub}</div></div>`;
   const U = '<span class="unit"> so\'m</span>';
@@ -804,21 +980,141 @@ function renderBars(rows) {
       else $("#fAgent").value = $("#fAgent").value === g.name ? "" : g.name; S.shown = 100; renderDash(); };
   });
 }
+/* ---------- Qarz yoshi: tabiiy tartibdagi gorizontal ustunlar, muddati o'tganlar ajratilgan ---------- */
+function renderAge(rows) {
+  const cur = S.chartCur, sel = $("#fAge").value;
+  const g = AGES.map(a => ({...a, sum: 0, clients: new Set()}));
+  let total = 0;
+  for (const r of rows) {
+    if ((r.currency === "USD") !== (cur === "USD")) continue;
+    const x = g.find(a => a.k === ageOf(r)); x.sum += r.debt; x.clients.add(r.source + "|" + (r.client_id || r.client)); total += r.debt;
+  }
+  $("#ageCard").classList.toggle("hidden", !total);
+  if (!total) return;
+  const max = Math.max(...g.map(a => a.sum), 1), F = cur === "USD" ? v => "$" + fmtUSD(v) : v => fmtUZS(v) + " so'm";
+  const od = g.filter(a => a.od).reduce((s, a) => s + a.sum, 0);
+  $("#ageSub").textContent = `· ${Math.round(od / total * 100)}% muddati o'tgan`;
+  $("#ageBars").innerHTML = g.map((a, i) => `<div class="bar-row ${sel === a.k || (sel === "od" && a.od) ? "sel" : ""}" data-i="${i}"
+      tabindex="0" role="button" aria-pressed="${sel === a.k}" aria-label="${esc(a.name + ": " + F(a.sum))}">
+      <div class="bar-name">${a.od && a.sum ? ICON_CRIT + " " : ""}${esc(a.name)}<small>${a.clients.size}</small></div>
+      <div class="bar-track">${a.sum ? `<div class="bar-fill ${a.od ? "" : "muted"}" style="width:${(a.sum / max * 100).toFixed(2)}%"></div>` : ""}</div>
+      <div class="bar-val">${a.sum ? F(a.sum) : '<span class="muted">—</span>'}</div></div>`).join("");
+  $$("#ageBars .bar-row").forEach(el => {
+    const a = g[+el.dataset.i];
+    const tip = `<b>${esc(a.name)}</b><div class="r"><span>Qarz</span><span class="num">${F(a.sum)}</span></div>
+      <div class="r"><span>Ulushi</span><span class="num">${(a.sum / total * 100).toFixed(1)}%</span></div>
+      <div class="r"><span>Mijozlar</span><span class="num">${a.clients.size}</span></div>
+      ${a.k === "unk" ? '<div class="muted" style="margin-top:4px">Linko: qarz qachon paydo bo\'lgani hali aniq emas</div>' : ""}
+      <div class="muted" style="margin-top:4px">Bosing — shu guruh bo'yicha filtr</div>`;
+    el.onmousemove = e => showTip(e, tip); el.onmouseleave = hideTip;
+    const go = () => { $("#fAge").value = $("#fAge").value === a.k ? "" : a.k; S.shown = 100; renderDash(); };
+    el.onclick = go; el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+  });
+}
+
+/* ---------- Qarz dinamikasi: jami va muddati o'tgan qarz, kunlar bo'yicha ---------- */
+async function loadHistory() {
+  const qs = new URLSearchParams({cur: S.chartCur, source: $("#fSource").value, agent: $("#fAgent").value}).toString();
+  if (S.histKey === qs) return;
+  S.histKey = qs;
+  try { const j = await api("/api/history?" + qs); if (S.histKey === qs) { S.hist = j.points || []; renderTrend(); } }
+  catch (e) { console.error(e); }
+}
+const TREND = [{k: "debt", name: "Jami qarz", color: "var(--series-1)"}, {k: "overdue", name: "Muddati o'tgan", color: "var(--series-2)"}];
+function renderTrend() {
+  const pts = S.hist || [], box = $("#trend"), cur = S.chartCur;
+  const F = cur === "USD" ? v => "$" + fmtUSD(v) : v => fmtUZS(v) + " so'm";
+  const short = v => (cur === "USD" ? "$" : "") + fmtShort(v);
+  const filt = [$("#fSource").value && srcTitle($("#fSource").value), $("#fAgent").value].filter(Boolean).join(" · ");
+  $("#trendSub").textContent = filt ? "· " + filt : `· oxirgi ${S.histDays || 90} kun`;
+  $("#trendLegend").innerHTML = TREND.map(s => `<span><i class="lkey" style="background:${s.color}"></i>${s.name}</span>`).join("");
+  if (pts.length < 2) {
+    const since = S.histSince ? `${fmtDate(S.histSince)} dan beri ${pts.length} kunlik ma'lumot yig'ildi. ` : "";
+    box.innerHTML = `<div class="empty">Tarix yig'ilmoqda. ${since}Grafik kamida 2 kunlik ma'lumot bo'lganda chiqadi.</div>`;
+    $("#trendTv").classList.add("hidden"); $("#trendLegend").innerHTML = ""; return;
+  }
+  const W = Math.max(box.clientWidth, 280), H = 230, m = {l: 8, r: 78, t: 14, b: 24};
+  const t0 = Date.parse(pts[0].day), t1 = Date.parse(pts[pts.length - 1].day);
+  const X = d => m.l + (Date.parse(d) - t0) / Math.max(t1 - t0, 1) * (W - m.l - m.r);
+  // y o'qi: toza qadamlar (1 / 2 / 2.5 / 5 × 10^n), 4 ta chiziq atrofida
+  const vmax = Math.max(...pts.map(p => p.debt), 1), raw = vmax / 4, p10 = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(k => k * p10).find(s => s >= raw), top = Math.ceil(vmax / step) * step;
+  const Y = v => m.t + (1 - v / top) * (H - m.t - m.b);
+  const ticks = []; for (let v = 0; v <= top + step / 2; v += step) ticks.push(v);
+  const lw = Math.max(...ticks.map(v => short(v).length)) * 6.4 + 8; m.l = lw;   // chap tomondagi yozuvlar sig'sin
+  let svg = `<svg viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="Qarz dinamikasi, ${pts.length} kun. Strelkalar bilan kunlarni tanlang.">`;
+  for (const v of ticks) svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v ? "var(--grid)" : "var(--axis)"}" stroke-width="1"/>
+    <text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${esc(short(v))}</text>`;
+  const xl = [0, Math.floor((pts.length - 1) / 2), pts.length - 1].filter((v, i, a) => a.indexOf(v) === i);
+  for (const i of xl) svg += `<text x="${X(pts[i].day)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === pts.length - 1 ? "end" : "middle"}">${fmtDate(pts[i].day).slice(0, 5)}</text>`;
+  for (const s of TREND) svg += `<polyline fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"
+    points="${pts.map(p => X(p.day).toFixed(1) + "," + Y(p[s.k]).toFixed(1)).join(" ")}"/>`;
+  // oxirgi nuqtalar: qiymat chiziq oxirida (bir-biriga tegsa — faqat legenda va tooltip)
+  const last = pts[pts.length - 1], ly = TREND.map(s => Y(last[s.k])), apart = Math.abs(ly[0] - ly[1]) >= 16;
+  TREND.forEach((s, i) => {
+    svg += `<circle cx="${X(last.day)}" cy="${ly[i]}" r="4" fill="${s.color}" stroke="var(--surface-1)" stroke-width="2"/>`;
+    if (apart) svg += `<text class="endlbl" x="${X(last.day) + 8}" y="${ly[i] + 4}">${esc(short(last[s.k]))}</text>`;
+  });
+  svg += `<g class="xh" visibility="hidden"><line y1="${m.t}" y2="${H - m.b}" stroke="var(--axis)" stroke-width="1"/>
+    ${TREND.map(s => `<circle r="4" fill="${s.color}" stroke="var(--surface-1)" stroke-width="2"/>`).join("")}</g>
+    <rect class="hit" x="${m.l}" y="0" width="${W - m.l - m.r + 8}" height="${H}" fill="transparent"/></svg>`;
+  box.innerHTML = svg;
+  // kursor (crosshair): eng yaqin kunga yopishadi; klaviaturada — strelkalar
+  const el = box.querySelector("svg"), xh = el.querySelector(".xh");
+  let cur_i = pts.length - 1;
+  const show = (i, cx, cy) => {
+    cur_i = i; const p = pts[i], x = X(p.day);
+    xh.setAttribute("visibility", "visible"); xh.querySelector("line").setAttribute("x1", x); xh.querySelector("line").setAttribute("x2", x);
+    xh.querySelectorAll("circle").forEach((c, k) => { c.setAttribute("cx", x); c.setAttribute("cy", Y(p[TREND[k].k])); });
+    const html = `<b>${fmtDate(p.day)}</b>` + TREND.map(s => `<div class="r"><span class="k"><i class="lkey" style="background:${s.color}"></i>${s.name}</span><b class="num">${F(p[s.k])}</b></div>`).join("") +
+      (p.debt ? `<div class="r"><span class="k">Muddati o'tgan ulushi</span><span class="num">${(p.overdue / p.debt * 100).toFixed(1)}%</span></div>` : "");
+    if (cx == null) { const b = el.getBoundingClientRect(); cx = b.left + x / W * b.width; cy = b.top + 20; }
+    showTip({clientX: cx, clientY: cy}, html);
+  };
+  const near = e => { const b = el.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * W;
+    let bi = 0, bd = Infinity; pts.forEach((p, i) => { const d = Math.abs(X(p.day) - x); if (d < bd) { bd = d; bi = i; } }); return bi; };
+  el.onpointermove = e => show(near(e), e.clientX, e.clientY);
+  el.onpointerleave = el.onblur = () => { xh.setAttribute("visibility", "hidden"); hideTip(); };
+  el.onfocus = () => show(cur_i);
+  el.onkeydown = e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault();
+    show(Math.min(pts.length - 1, Math.max(0, cur_i + (e.key === "ArrowRight" ? 1 : -1)))); } };
+  // jadval ko'rinishi (har bir qiymat grafiksiz ham o'qiladi)
+  $("#trendTv").classList.remove("hidden");
+  $("#trendTable").innerHTML = `<table class="tbl"><thead><tr><th class="nosort">Sana</th><th class="nosort num">Jami qarz</th>
+    <th class="nosort num">Muddati o'tgan</th></tr></thead><tbody>` + pts.slice().reverse().map(p =>
+    `<tr><td>${fmtDate(p.day)}</td><td class="num">${F(p.debt)}</td><td class="num">${F(p.overdue)}</td></tr>`).join("") + "</tbody></table>";
+}
+let trendRT; addEventListener("resize", () => { clearTimeout(trendRT); trendRT = setTimeout(() => { if (S.hist) renderTrend(); }, 150); });
+
 function showTip(e, html) { const t = $("#tip"); t.innerHTML = html; t.classList.remove("hidden");
   const w = t.offsetWidth, h = t.offsetHeight; let x = e.clientX + 14, y = e.clientY + 14;
   if (x + w > innerWidth - 8) x = e.clientX - w - 14; if (y + h > innerHeight - 8) y = e.clientY - h - 14;
   t.style.left = x + "px"; t.style.top = y + "px"; }
 function hideTip() { $("#tip").classList.add("hidden"); }
 
-function overdueBadge(d) {
-  if (d == null) return '<span class="muted small">—</span>';
+const UNK_TIP = "Qarz qachon paydo bo'lgani hali aniq emas (mijoz yaqinda yuk olgan, eski qarzi ham bo'lishi mumkin). " +
+  "To'lovlar bilan eski qism yopilgach, muddat aniq ko'rinadi.";
+function overdueBadge(d, unk) {
+  if (d == null) return unk ? `<span class="badge warn" title="${esc(UNK_TIP)}">? aniq emas</span>` : '<span class="muted small">—</span>';
   if (d < 0) return `<span class="badge crit">${ICON_CRIT}${-d} kun o'tgan</span>`;
   if (d <= 3) return `<span class="badge warn">${d} kun qoldi</span>`;
   return `<span class="badge good">${d} kun qoldi</span>`;
 }
+// jadvaldagi "Limit" katagi: oshgan / faqat naqd — qizil, yaqin — sariq, qolgani — ishlatilgan foiz
+function limCell(c, mobile) {
+  const x = limSt(c.source, c.ck);
+  if (!x.st) return mobile ? "" : '<span class="muted small">—</span>';
+  if (x.st === "cash") return `<span class="badge crit" title="Limit 0 — faqat naqd savdo">${ICON_CRIT}Faqat naqd</span>`;
+  if (x.st === "over") return `<span class="badge crit" title="Kredit limitidan oshgan">${ICON_CRIT}+${Object.entries(x.over)
+    .map(([cur, v]) => cur === "USD" ? "$" + fmtUSD(v) : fmtShort(v)).join(" / ")} oshgan</span>`;
+  const p = Math.round(x.pct);
+  if (x.st === "near") return `<span class="badge warn" title="Kredit limitining ${p}% i ishlatilgan">${p}% · yaqin</span>`;
+  return mobile ? "" : `<span class="lim" title="Kredit limitining ${p}% i ishlatilgan"><span class="m"><i style="width:${Math.min(100, p)}%"></i></span>${p}%</span>`;
+}
 function renderTable() {
   const {k, dir} = S.sort;
-  const val = c => k === "orders" ? c.orders.length : k === "overdue" ? (c.overdue == null ? 1e9 : c.overdue) : k === "source" ? srcTitle(c.source) : c[k];
+  const val = c => k === "orders" ? c.orders.length : k === "overdue" ? (c.overdue == null ? 1e9 : c.overdue) : k === "source" ? srcTitle(c.source)
+    : k === "limit" ? (limSt(c.source, c.ck).pct ?? -1) : c[k];
   const list = S.clients.slice().sort((a, b) => { const x = val(a), y = val(b);
     return (typeof x === "number" && typeof y === "number" ? x - y : String(x || "").localeCompare(String(y || ""))) * dir; });
   $$("#tbl th").forEach(th => { const on = th.dataset.k === k; th.querySelector(".arr")?.remove();
@@ -831,7 +1127,7 @@ function renderTable() {
   $("#tblCount").textContent = list.length ? `· ${list.length} ta mijoz` : "";
   const body = $("#tbl tbody");
   if (!list.length) { const msg = S.rows.length ? "Filtr bo'yicha hech narsa topilmadi" : "Hozircha ma'lumot yo'q. Admin manbalarni ulab, \"Yangilash\"ni bosishi kerak.";
-    body.innerHTML = `<tr><td colspan="9" class="empty">${msg}</td></tr>`; $("#cards").innerHTML = `<div class="empty">${msg}</div>`;
+    body.innerHTML = `<tr><td colspan="10" class="empty">${msg}</td></tr>`; $("#cards").innerHTML = `<div class="empty">${msg}</div>`;
     $("#moreWrap").classList.add("hidden"); return; }
   const page = list.slice(0, S.shown);
   const tel = c => c.phone ? esc(c.phone.replace(/[^\d+]/g, "")) : "";
@@ -846,8 +1142,9 @@ function renderTable() {
       <td class="num hide-m hide-t">${c.orders.length}</td>
       <td class="num">${c.uzs ? fmtUZS(c.uzs) : '<span class="muted">—</span>'}${c.pUZS ? `<span class="pend">⏳ ${fmtUZS(c.pUZS)}</span>` : ""}</td>
       <td class="num ${hasUSD ? "" : "hidden"}">${c.usd ? fmtUSD(c.usd) : '<span class="muted">—</span>'}${c.pUSD ? `<span class="pend">⏳ ${fmtUSD(c.pUSD)}</span>` : ""}</td>
-      <td>${overdueBadge(c.overdue)}</td></tr>`;
-    if (open) h += `<tr class="sub"><td colspan="9">${payBar(c)}${ordersTable(c)}</td></tr>`;
+      <td>${overdueBadge(c.overdue, c.unk)}</td>
+      <td class="hide-m">${limCell(c)}</td></tr>`;
+    if (open) h += `<tr class="sub"><td colspan="10">${payBar(c)}${limitBox(c)}${ordersTable(c)}</td></tr>`;
     return h;
   }).join("");
   // telefon uchun kartochkalar
@@ -860,9 +1157,9 @@ function renderTable() {
       <div class="mc-top"><div class="mc-name"><b>${esc(c.client)}</b>${c.firm ? `<div class="muted small">${esc(c.firm)}</div>` : ""}</div>
         <div class="mc-amt">${amt}</div></div>
       <div class="mc-meta">${meta}</div>
-      <div class="mc-bot">${c.overdue == null ? "" : overdueBadge(c.overdue)}${c.orders.length > 1 ? `<span class="muted small">${c.orders.length} ta buyurtma</span>` : ""}
+      <div class="mc-bot">${c.overdue == null && !c.unk ? "" : overdueBadge(c.overdue, c.unk)}${limCell(c, true)}${c.orders.length > 1 ? `<span class="muted small">${c.orders.length} ta buyurtma</span>` : ""}
         ${c.phone ? `<a class="btn sm mc-call" href="tel:${tel(c)}" onclick="event.stopPropagation()">${ICON_PHONE}${esc(c.phone)}</a>` : ""}</div>
-      ${open ? `<div class="mc-orders">${payBar(c)}${ordersMobile(c)}</div>` : ""}</div>`;
+      ${open ? `<div class="mc-orders">${payBar(c)}${limitBox(c)}${ordersMobile(c)}</div>` : ""}</div>`;
   }).join("");
   $("#moreWrap").classList.toggle("hidden", list.length <= S.shown);
   $("#moreBtn").textContent = `Yana ko'rsatish (${list.length - S.shown} ta qoldi)`;
@@ -870,13 +1167,97 @@ function renderTable() {
   $$("#tbl tr.cl").forEach(tr => tr.onclick = () => toggle(tr));
   $$("#cards .mcard").forEach(el => el.onclick = () => toggle(el));
   $$("[data-pay]").forEach(b => b.onclick = e => { e.stopPropagation(); payForm(S.clients.find(x => x.key === b.dataset.pay)); });
+  $$("[data-lim]").forEach(b => b.onclick = e => { e.stopPropagation(); limitForm(S.clients.find(x => x.key === b.dataset.lim)); });
+  $$(".limbox").forEach(el => el.onclick = e => e.stopPropagation());
+}
+
+/* ================= Kredit limiti ================= */
+// Ochilgan mijoz: limit, ishlatilgani, qanday hisoblangani; admin uchun — o'zgartirish tugmasi
+function limitBox(c) {
+  const L = limOf(c.source, c.ck), curs = ["UZS", "USD"].filter(k => L[k]);
+  if (!curs.length) return "";
+  const rows = curs.map(cur => {
+    const x = L[cur], F = v => fmtCur(cur, v), left = x.limit - x.used;
+    const who = x.manual ? "qo'lda" + [x.manual.by, x.manual.at && fmtDate(x.manual.at)].filter(Boolean).map(v => ", " + esc(v)).join("")
+      + (x.manual.note ? " — " + esc(x.manual.note) : "") : "tizim taklifi";
+    const st = x.limit <= 0 ? (x.used > 0 ? `<span class="badge crit">${ICON_CRIT}Faqat naqd</span>` : "")
+      : x.over > 0 ? `<span class="badge crit">${ICON_CRIT}Limitdan ${F(x.over)} oshgan</span>`
+      : x.pct >= S.limWarn ? `<span class="badge warn">Limitga yaqin</span>` : "";
+    const p = x.pct == null ? (x.used > 0 ? 100 : 0) : Math.min(100, x.pct);
+    const calc = x.k > 0 ? `oylik nasiya ~${F(x.purch)} (${esc(x.basis)}) × ${x.term}/30 kun${x.term_custom ? " (mijozning alohida muddati)" : ""}` +
+      ` × koeffitsient ${x.k} (${esc(x.grade)})` : `koeffitsient 0 (${esc(x.grade)})`;
+    return `<div class="row"><span>Kredit limiti${curs.length > 1 ? (cur === "USD" ? " ($)" : " (so'm)") : ""}: <b>${F(x.limit)}</b>
+        <span class="muted small">(${who})</span></span>
+      <span class="lim"><span class="m"><i style="width:${p}%"></i></span>${x.pct == null ? "" : Math.round(x.pct) + "%"}</span>
+      <span class="small">Qarzi ${F(x.used)}${left > 0 ? ` · yana <b>${F(left)}</b> nasiyaga berish mumkin` : ""}</span>${st}</div>
+      <div class="why">Tizim taklifi ${F(x.suggested)} = ${calc}.${x.new ? " Yangi mijoz — taklif sozlamadagi chegaradan oshmaydi." : ""}
+        Ishonch: ${x.conf} (kuzatuv ${x.tracked} kun).</div>`;
+  });
+  return `<div class="limbox">${rows.join("")}${S.user.role === "admin"
+    ? `<div><button class="btn sm" data-lim="${esc(c.key)}">Limit va to'lov muddatini o'zgartirish</button></div>` : ""}</div>`;
+}
+function limitForm(c) {
+  if (!c) return;
+  const L = limOf(c.source, c.ck), curs = ["UZS", "USD"].filter(k => L[k]);
+  const src = S.sources.find(s => s.key === c.source) || {}, x0 = L[curs[0]] || {};
+  openModal("Kredit limiti va to'lov muddati", `
+    <div class="pay-cl"><b>${esc(c.client)}</b>${c.firm ? ` <span class="muted">· ${esc(c.firm)}</span>` : ""}
+      <div class="muted small">${esc(srcTitle(c.source))} · ${esc(c.agent)}${c.city ? " · " + esc(c.city) : ""}</div></div>
+    <div class="grid2">
+      <label class="fld">Valyuta<select class="inp" id="lmCur" ${curs.length < 2 ? "disabled" : ""}>${curs.map(x =>
+        `<option value="${x}">${x === "USD" ? "Dollar ($)" : "So'm"}</option>`).join("")}</select></label>
+      <label class="fld">Kredit limiti<input class="inp" id="lmAmt" inputmode="decimal" autocomplete="off"></label>
+    </div>
+    <div class="small muted" id="lmInfo"></div>
+    <label class="fld">To'lov muddati, kun (bo'sh — manba muddati${src.overdue_days ? ": " + src.overdue_days + " kun" : ""})
+      <input class="inp" id="lmDays" type="number" min="1" max="365" value="${x0.term_custom ? x0.term : ""}"></label>
+    <label class="fld">Izoh<input class="inp" id="lmNote" maxlength="300" placeholder="Masalan: rahbar ruxsati bilan, kafolat xati bor…"></label>
+    <div class="note">Limit bo'sh qoldirilsa — tizim taklifi ishlatiladi. 0 — faqat naqd savdo. To'lov muddati qarz muddati
+      o'tganini hisoblashga ham ta'sir qiladi (mijozning hamma qarzlari uchun).</div>
+    <div class="lmlog" id="lmLog"></div>`,
+    async () => {
+      const cur = $("#lmCur").value, amt = $("#lmAmt").value.replace(/\s/g, "").replace(",", ".");
+      if (amt !== "" && !(+amt >= 0)) throw new Error("Limitni to'g'ri kiriting");
+      await api("/api/admin/limits/save", {source: c.source, client_key: c.ck, client: c.client, currency: cur, amount: amt,
+        terms_days: $("#lmDays").value, note: $("#lmNote").value});
+      await loadDebts();
+    }, "Saqlash");
+  const fill = () => { const cur = $("#lmCur").value, x = L[cur];
+    const v = x.manual ? x.manual.amount : "";
+    $("#lmAmt").value = v === "" ? "" : cur === "USD" ? String(v) : fmtUZS(v);
+    $("#lmAmt").placeholder = "Tizim taklifi: " + fmtCur(cur, x.suggested);
+    $("#lmNote").value = x.manual ? x.manual.note : "";
+    $("#lmInfo").textContent = "Hozirgi qarz: " + fmtCur(cur, x.used) + " · tizim taklifi: " + fmtCur(cur, x.suggested); };
+  $("#lmCur").onchange = fill; fill();
+  $("#lmAmt").oninput = () => { const el = $("#lmAmt"); if ($("#lmCur").value === "USD") return;
+    const d = el.value.replace(/\D/g, ""); el.value = d ? fmtUZS(+d) : ""; };
+  api("/api/admin/limits/log?" + new URLSearchParams({source: c.source, client_key: c.ck})).then(j => {
+    if (!j.log.length || $("#modalBg").classList.contains("hidden")) return;
+    $("#lmLog").innerHTML = "<b>O'zgarishlar tarixi</b>" + j.log.map(l => `<div>${fmtDate(l.ts)} ${l.ts.slice(11, 16)} · ${esc(l.by_name || "—")} ·
+      ${esc(l.what)}: ${esc(l.old)} → <b>${esc(l.new)}</b>${l.note ? " — " + esc(l.note) : ""}</div>`).join("");
+  }).catch(() => {});
 }
 
 /* ================= To'lovlar ================= */
 function payBar(c) {
   const p = [c.pUZS ? fmtUZS(c.pUZS) + " so'm" : "", c.pUSD ? "$" + fmtUSD(c.pUSD) : ""].filter(Boolean).join(" + ");
   return `<div class="pay-bar"><button class="btn sm primary" data-pay="${esc(c.key)}">To'lov oldim</button>
-    ${p ? `<span class="badge warn">⏳ Kutilmoqda: ${p}</span>` : ""}</div>`;
+    ${p ? `<span class="badge warn">⏳ Kutilmoqda: ${p}</span>` : ""}</div>${discLine(c)}`;
+}
+// Mijozning so'nggi kunlardagi to'lov intizomi (tizim kuzatgan yuk va to'lovlar bo'yicha)
+function discLine(c) {
+  if (!S.histSince) return "";
+  const d = S.disc[c.source + "|" + c.ck] || {}, days = S.histDays || 90;
+  const parts = ["UZS", "USD"].filter(cur => d[cur]).map(cur => {
+    const x = d[cur], F = cur === "USD" ? v => "$" + fmtUSD(v) : v => fmtShort(v) + " so'm";
+    const s = [x.ship ? `nasiyaga <b>${F(x.ship)}</b> oldi` : "", x.paid ? `<b>${F(x.paid)}</b> to'ladi` : ""].filter(Boolean);
+    if (x.n) s.push(`<b>${x.n}</b> ta qarz yopildi, <b>${x.ontime}</b> tasi o'z vaqtida` +
+      (x.max_late > 0 ? `, eng ko'p kechikish <b>${x.max_late}</b> kun` : ""));
+    return s.join(" · ");
+  }).filter(Boolean);
+  const since = S.histSince > new Date(Date.now() - days * 864e5).toISOString().slice(0, 10) ? ` (kuzatuv ${fmtDate(S.histSince)} dan)` : "";
+  return `<div class="disc">${parts.length ? `So'nggi ${days} kun${since}: ` + parts.join(" · ")
+    : `To'lov tarixi: kuzatuv ${fmtDate(S.histSince)} dan boshlangan, hali yuk yoki to'lov qayd etilmagan.`}</div>`;
 }
 function payForm(c) {
   if (!c) return;
@@ -898,7 +1279,7 @@ function payForm(c) {
     async () => {
       const amt = parseFloat($("#pyAmt").value.replace(/\s/g, "").replace(",", "."));
       if (!(amt > 0)) throw new Error("Summani kiriting");
-      await api("/api/payments/add", {source: c.source, client_key: c.ck, currency: $("#pyCur").value, amount: amt, note: $("#pyNote").value});
+      await api("/api/payments/add", {source: c.source, client_key: c.ck, agent: c.siteAgent, currency: $("#pyCur").value, amount: amt, note: $("#pyNote").value});
       S.payFlt = "pending"; await loadDebts();
     }, "Saqlash");
   const info = () => { const cur = $("#pyCur").value, F = f(cur);
@@ -959,7 +1340,7 @@ function ordersMobile(c) {
   return c.orders.slice().sort((a, b) => (a.date || "").localeCompare(b.date || "")).map(o => {
     const f = o.currency === "USD" ? v => "$" + fmtUSD(v) : v => fmtUZS(v) + " so'm";
     return `<div class="mo"><div>${esc(o.order_no)} · ${fmtDate(o.date)}</div><div class="num"><b>${f(o.debt)}</b></div>
-      <div class="muted small">Muddat: ${fmtDate(o.due) || "—"}${o.paid ? " · to'langan " + f(o.paid) : ""}</div><div>${overdueBadge(o.day_exp)}</div></div>`;
+      <div class="muted small">Muddat: ${fmtDate(o.due) || "—"}${o.paid ? " · to'langan " + f(o.paid) : ""}</div><div>${overdueBadge(o.day_exp, o.age_unknown)}</div></div>`;
   }).join("");
 }
 $("#mSort").onchange = () => { const [k, d] = $("#mSort").value.split("|"); S.sort = {k, dir: +d}; renderTable(); };
@@ -971,21 +1352,25 @@ function ordersTable(c) {
     <th class="num">To'langan</th><th class="num">Qarz</th><th>Valyuta</th><th>Holat</th></tr></thead><tbody>` +
     os.map(o => { const f = o.currency === "USD" ? fmtUSD : fmtUZS;
       return `<tr><td>${esc(o.order_no)}</td><td>${fmtDate(o.date)}</td><td>${fmtDate(o.due)}</td><td class="num">${f(o.total)}</td>
-      <td class="num">${f(o.paid)}</td><td class="num"><b>${f(o.debt)}</b></td><td>${o.currency === "USD" ? "$" : "so'm"}</td><td>${overdueBadge(o.day_exp)}</td></tr>`; }).join("") +
+      <td class="num">${f(o.paid)}</td><td class="num"><b>${f(o.debt)}</b></td><td>${o.currency === "USD" ? "$" : "so'm"}</td><td>${overdueBadge(o.day_exp, o.age_unknown)}</td></tr>`; }).join("") +
     `</tbody></table>`;
 }
 $$("#tbl th").forEach(th => th.onclick = () => { if (th.classList.contains("nosort")) return; const k = th.dataset.k;
   S.sort = S.sort.k === k ? {k, dir: -S.sort.dir} : {k, dir: ["client", "agent", "source", "city"].includes(k) ? 1 : -1}; renderTable(); });
 let qT; $("#q").oninput = () => { clearTimeout(qT); qT = setTimeout(() => { S.shown = 100; renderDash(); }, 150); };
-["#fSource", "#fAgent", "#fStatus"].forEach(s => $(s).onchange = () => { S.shown = 100; if ($("#fStatus").value === "od") S.sort = {k: "overdue", dir: 1}; renderDash(); });
-$("#resetBtn").onclick = () => { $("#q").value = ""; $("#fSource").value = ""; $("#fAgent").value = ""; $("#fStatus").value = ""; S.shown = 100; renderDash(); };
+["#fSource", "#fAgent", "#fAge", "#fLim"].forEach(s => $(s).onchange = () => { S.shown = 100; if ($("#fAge").value === "od") S.sort = {k: "overdue", dir: 1}; renderDash(); });
+$("#resetBtn").onclick = () => { $("#q").value = ""; $("#fSource").value = ""; $("#fAgent").value = ""; $("#fAge").value = ""; $("#fLim").value = "";
+  S.shown = 100; renderDash(); };
 $("#moreBtn").onclick = () => { S.shown += 200; renderTable(); };
-$$("#chartCur button").forEach(b => b.onclick = () => { S.chartCur = b.dataset.c; $$("#chartCur button").forEach(x => x.classList.toggle("on", x === b)); renderBars(filtered()); });
+// valyuta hamma grafiklar uchun bitta (filtrlar qatorida)
+$$("#chartCur button").forEach(b => b.onclick = () => { S.chartCur = b.dataset.c; $$("#chartCur button").forEach(x => x.classList.toggle("on", x === b)); renderDash(); });
 $("#csvBtn").onclick = () => {
-  const head = ["Mijoz", "Firma", "Agent", "Manba", "Hudud", "Telefon", "Buyurtma", "Sana", "To'lov muddati", "Valyuta", "Summa", "To'langan", "Qarz", "Muddat (kun)"];
+  const head = ["Mijoz", "Firma", "Agent", "Manba", "Hudud", "Telefon", "Buyurtma", "Sana", "To'lov muddati", "Valyuta", "Summa", "To'langan", "Qarz", "Muddat (kun)", "Qarz yoshi",
+    "Mijoz limiti", "Limit ishlatilgan, %"];
   const lines = [head];
-  for (const r of filtered()) lines.push([r.client, r.firm, agentLabel(r), srcTitle(r.source), r.city, r.phone, r.order_no, fmtDate(r.date), fmtDate(r.due),
-    r.currency, r.total, r.paid, r.debt, r.day_exp ?? ""]);
+  for (const r of filtered()) { const l = limOf(r.source, r.client_id || r.client)[r.currency] || {};
+    lines.push([r.client, r.firm, agentLabel(r), srcTitle(r.source), r.city, r.phone, r.order_no, fmtDate(r.date), fmtDate(r.due),
+    r.currency, r.total, r.paid, r.debt, r.day_exp ?? "", ageName(ageOf(r)), l.limit ?? "", l.pct ?? (l.limit === 0 && l.used > 0 ? "naqd" : "")]); }
   const csv = "﻿" + lines.map(l => l.map(v => { v = String(v ?? ""); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(";")).join("\r\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv;charset=utf-8"}));
   a.download = "qarzdorlik_" + new Date().toISOString().slice(0, 10) + ".csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -1012,6 +1397,107 @@ $("#pwBtn").onclick = () => openModal("Parolni o'zgartirish", `
   async () => { if ($("#pNew").value !== $("#pNew2").value) throw new Error("Yangi parollar bir xil emas");
     await api("/api/password", {old: $("#pOld").value, new: $("#pNew").value}); });
 
+/* ================= Telegram ================= */
+const TG_WHAT = `<ul class="tg-steps">
+  <li>muddati o'tgan, limitdan oshgan va taqiq buzilgan mijozlar haqida — darhol xabar;</li>
+  <li>har kuni ertalab — qisqa hisobot;</li>
+  <li>botga mijoz nomini yozsangiz — qarzi, limiti va nasiya berish mumkinmi, javob beradi.</li></ul>`;
+function renderTgBtn() {
+  const t = S.tg || {}, b = $("#tgBtn");
+  b.classList.toggle("hidden", !t.configured);
+  b.textContent = (t.linked ? "✓ " : "") + "Telegram";
+  b.title = t.linked ? "Telegram ulangan" : "Ogohlantirishlarni Telegram'da olish";
+}
+let tgPoll = null;
+function tgForm() {
+  clearInterval(tgPoll);
+  const t = S.tg || {};
+  if (t.linked) {
+    openModal("Telegram", `<p style="margin-top:0">✅ Telegram ulangan${t.linked.tg_name ? ": <b>" + esc(t.linked.tg_name) + "</b>" : ""}
+      <span class="muted small">(${fmtDate(t.linked.linked_at)})</span></p>
+      <div class="small muted">Bot: @${esc(t.bot)}. Botga keladi:</div>${TG_WHAT}
+      <div class="small muted">Uzsangiz, xabarlar kelmay qoladi. Istalgan payt qayta ulash mumkin.</div>`,
+      async () => { await api("/api/tg/unlink", {}); S.tg.linked = null; renderTgBtn(); }, "Uzish");
+    return;
+  }
+  openModal("Telegram'ni ulash", `<div class="small muted">Bot (@${esc(t.bot)}) orqali sizga keladi:</div>${TG_WHAT}
+    <div class="tg-link" id="tgLinkBox"><button class="btn primary" id="tgGet">Ulash havolasini olish</button></div>`, null);
+  $("#mCancel").textContent = "Yopish";
+  $("#tgGet").onclick = async () => {
+    try {
+      const r = await api("/api/tg/link", {});
+      $("#tgLinkBox").innerHTML = `<a class="btn primary" href="${esc(r.url)}" target="_blank" rel="noopener">Telegram'da ochish</a>
+        <div class="small muted">Ochilgan chatda <b>START</b> (yoki <b>BOSHLASH</b>) tugmasini bosing. Havola ${r.minutes} daqiqa
+          amal qiladi va faqat bir marta ishlaydi. Telefonda ochsangiz qulayroq.</div>
+        <div class="small" id="tgWait">⏳ Ulanishini kutyapman…</div>`;
+      const until = Date.now() + r.minutes * 60e3;
+      tgPoll = setInterval(async () => {
+        if ($("#modalBg").classList.contains("hidden") || Date.now() > until) { clearInterval(tgPoll);
+          if (Date.now() > until && $("#tgWait")) $("#tgWait").textContent = "Havola eskirdi — oynani yopib, qayta oching."; return; }
+        try { const j = await api("/api/tg/me");
+          if (j.linked) { clearInterval(tgPoll); S.tg = j; renderTgBtn();
+            $("#mBody").innerHTML = `<p style="margin-top:0">✅ Ulandi${j.linked.tg_name ? ": <b>" + esc(j.linked.tg_name) + "</b>" : ""}.</p>
+              <div class="small muted">Botda yordam uchun <b>/yordam</b> yozing.</div>`; }
+        } catch (e) {}
+      }, 3000);
+    } catch (e) { $("#mErr").textContent = e.message; }
+  };
+}
+$("#tgBtn").onclick = tgForm;
+
+// Admin: bot tokeni, hisobot soati, jurnal
+async function loadTgSettings(changeMode) {
+  const j = await api("/api/admin/tg"), box = $("#tgSet");
+  if (!j.configured || changeMode) {
+    box.innerHTML = `<ol class="tg-steps">
+        <li>Telegram'da <b>@BotFather</b> ni oching va <b>/newbot</b> deb yozing.</li>
+        <li>Botga nom va username bering (username <b>bot</b> bilan tugashi kerak, masalan <i>rafiq_qarz_bot</i>).</li>
+        <li>BotFather bergan tokenni (<i>123456789:AA…</i> ko'rinishida) shu yerga qo'ying va «Ulash»ni bosing.</li>
+        <li>Keyin har bir xodim saytda yuqoridagi <b>Telegram</b> tugmasi orqali o'zini ulaydi.</li></ol>
+      <div class="filters"><input class="inp" id="tgTok" type="password" autocomplete="off" spellcheck="false"
+          placeholder="Bot tokeni" style="flex:1;min-width:260px" aria-label="Bot tokeni">
+        <button class="btn primary" id="tgSave">Ulash</button>${changeMode ? '<button class="btn" id="tgBack">Bekor qilish</button>' : ""}</div>
+      <div class="err" id="tgErr"></div>
+      <div class="note">Token — botning paroli: uni hech kimga yubormang. U faqat shu serverning bazasida saqlanadi va sahifada
+        qayta ko'rsatilmaydi. Bitta token bilan bir vaqtda faqat bitta server ishlay oladi.</div>`;
+    $("#tgSave").onclick = async e => { e.target.disabled = true; $("#tgErr").textContent = "";
+      try { const r = await api("/api/admin/tg/save", {token: $("#tgTok").value});
+        S.tg = {...(S.tg || {}), configured: true, bot: r.bot}; renderTgBtn(); loadTgSettings(); }
+      catch (err) { $("#tgErr").textContent = err.message; } finally { e.target.disabled = false; } };
+    if (changeMode) $("#tgBack").onclick = () => loadTgSettings();
+    return;
+  }
+  const KIND = {alert: "Ogohlantirish", digest: "Ertalabki hisobot", test: "Sinov"};
+  box.innerHTML = (j.token_ok ? "" : `<div class="status-line bad">${ICON_CRIT} Saqlangan token o'qilmadi (data/secret.key almashgan
+      yoki yo'qolgan). «Tokenni almashtirish» orqali qayta kiriting.</div>`) + `<div class="status-line">${j.token_ok ? "✓ Bot ulangan" : "Bot"}: <b>@${esc(j.bot)}</b> · ${j.linked} / ${j.users} foydalanuvchi botga ulangan
+      ${j.linked < j.users ? '<span class="muted">(qolganlar saytdagi «Telegram» tugmasi orqali ulanadi)</span>' : ""}</div>
+    <div class="filters">
+      <label class="fld" style="flex-direction:row;align-items:center;gap:8px">Ertalabki hisobot soati
+        <select class="inp" id="tgHour" style="width:auto">${Array.from({length: 24}, (_, h) =>
+          `<option value="${h}" ${h === j.digest_hour ? "selected" : ""}>${String(h).padStart(2, "0")}:00</option>`).join("")}</select></label>
+      <label class="chk small"><input type="checkbox" id="tgOn" ${j.alerts_on ? "checked" : ""}> Ogohlantirish va hisobotlar yoqilgan</label>
+      <span class="ok-msg" id="tgMsg"></span>
+    </div>
+    <div class="filters"><button class="btn sm" id="tgTest">Menga sinov xabari</button>
+      <button class="btn sm" id="tgChange">Tokenni almashtirish</button>
+      <button class="btn sm danger" id="tgDel">Botni o'chirish</button></div>
+    <details class="tview"><summary>Oxirgi yuborilgan xabarlar (${j.log.length})</summary><div class="tbl-wrap">
+      <table class="tbl tg-log"><tbody>${j.log.map(l => `<tr><td>${fmtDate(l.ts)} ${l.ts.slice(11, 16)}</td><td>${esc(l.full_name || "—")}</td>
+        <td>${KIND[l.kind] || esc(l.kind)}</td><td>${l.ok ? '<span class="badge good">✓ yuborildi</span>'
+        : `<span class="badge crit">${ICON_CRIT}${esc(l.error || "xato")}</span>`}</td></tr>`).join("") ||
+        '<tr><td class="muted">Hali xabar yuborilmagan</td></tr>'}</tbody></table></div></details>`;
+  const msg = (t, ok = true) => { const m = $("#tgMsg"); m.className = ok ? "ok-msg" : "err"; m.textContent = t; };
+  const save = async () => { try { await api("/api/admin/tg/settings", {digest_hour: +$("#tgHour").value, alerts_on: $("#tgOn").checked});
+    msg("Saqlandi ✓"); } catch (e) { msg(e.message, false); } };
+  $("#tgHour").onchange = save; $("#tgOn").onchange = save;
+  $("#tgTest").onclick = async () => { try { await api("/api/admin/tg/test", {}); msg("Yuborildi ✓ — Telegram'ni tekshiring"); }
+    catch (e) { msg(e.message, false); } };
+  $("#tgChange").onclick = () => loadTgSettings(true);
+  $("#tgDel").onclick = () => openModal("Botni o'chirish", `<p>Bot tokeni o'chiriladi: ogohlantirish va hisobotlar yuborilmay qoladi,
+      bot buyruqlarga javob bermaydi. Xodimlarning ulanishi saqlanadi — xuddi shu botni qayta qo'shsangiz, yana ishlaydi.</p>`,
+    async () => { await api("/api/admin/tg/remove", {}); S.tg = {...(S.tg || {}), configured: false}; renderTgBtn(); loadTgSettings(); }, "O'chirish");
+}
+
 /* ================= Admin panel ================= */
 function setAdminTab(t) {
   S.adminTab = t;
@@ -1035,7 +1521,7 @@ async function loadUsers() {
       ? x.agents.map(a => `<span class="badge src" style="margin:1px">${esc(srcTitle(a.source))}: ${esc(a.agent)}</span>`).join(" ") + " " +
         x.cities.map(c => `<span class="badge warn" style="margin:1px">📍 ${esc(srcTitle(c.source))}: ${esc(c.city)}</span>`).join(" ")
       : '<span class="badge warn">Biriktirilmagan</span>'}</td>
-    <td data-l="Faollik">${seenHtml(x)}</td>
+    <td data-l="Faollik">${seenHtml(x)}${x.tg ? ' <span class="badge src" title="Telegram botga ulangan">✈ Telegram</span>' : ""}</td>
     <td style="white-space:nowrap"><button class="btn sm" data-edit="${x.id}">Tahrirlash</button>
       ${x.id !== S.user.id ? `<button class="btn sm danger" data-del="${x.id}">O'chirish</button>` : ""}</td></tr>`).join("") ||
     '<tr><td colspan="6" class="empty">Akkauntlar yo\'q</td></tr>';
@@ -1223,7 +1709,7 @@ async function loadSources() {
         <label class="fld">Login<input class="inp" name="username" value="${esc(s.username)}" autocomplete="off"></label>
         <label class="fld">Parol<input class="inp" name="password" type="password" autocomplete="new-password" placeholder="${s.has_password ? "•••••• (saqlangan)" : "kiriting"}"></label>
       </div>
-      <label class="fld">Muddati o'tgan deb hisoblash: yuk chiqqan kundan necha kun o'tganda
+      <label class="fld">${isL ? "Muddati o'tgan deb hisoblash: eng eski to'lanmagan qarz paydo bo'lganidan necha kun o'tganda" : "Muddati o'tgan deb hisoblash: yuk chiqqan kundan necha kun o'tganda"}
         <input class="inp" name="overdue_days" type="number" min="0" max="365" value="${s.overdue_days ?? ""}" placeholder="${isL ? 30 : 15}" style="max-width:120px"></label>
       <label class="chk"><input type="checkbox" name="enabled" ${s.enabled ? "checked" : ""}> Avtomatik yangilashda ishtirok etsin</label>
       <div class="status-line ${s.last_error && !excel ? "bad" : ""}">
@@ -1247,7 +1733,10 @@ async function loadSources() {
     card.querySelector("[data-save]").onclick = async () => { msg.textContent = "Saqlanmoqda…";
       try { await save(); msg.textContent = "Saqlandi ✓"; setTimeout(loadSources, 700); } catch (e) { msg.textContent = e.message; } };
     card.querySelector("[data-sync]").onclick = async e => { e.target.disabled = true; msg.textContent = "Yuklanmoqda… (bir necha soniya)";
-      try { await save(); const r = await api("/api/admin/sync", {key}); const x = r.result[key];
+      try { await save(); let r = await api("/api/admin/sync", {key}), x = r.result[key];
+        // sayt keskin kam ma'lumot qaytardi — admin ko'rib, tasdiqlasagina yoziladi
+        if (x && !x.ok && x.suspicious && confirm(x.error + "\n\nBu natija to'g'rimi? Baribir yangilansinmi?")) {
+          msg.textContent = "Yuklanmoqda…"; r = await api("/api/admin/sync", {key, force: true}); x = r.result[key]; }
         msg.textContent = x && x.ok ? `Tayyor: ${x.rows} ta yozuv ✓` : (x ? x.error : "O'chirilgan manba"); }
       catch (err) { msg.textContent = err.message; } finally { e.target.disabled = false; loadSources(); loadDebtsSilently(); } };
     const del = card.querySelector("[data-delsrc]");
@@ -1256,7 +1745,12 @@ async function loadSources() {
     const imp = card.querySelector("[data-import]");
     if (imp) imp.onchange = async () => { const f = imp.files[0]; if (!f) return; msg.textContent = "Yuklanmoqda…";
       try { const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(f); });
-        const r = await api("/api/admin/import", {key, name: f.name, file_b64: b64}); msg.textContent = `Yuklandi: ${r.rows} ta qarzdor mijoz ✓`;
+        const send = force => api("/api/admin/import", {key, name: f.name, file_b64: b64, force});
+        let r;
+        try { r = await send(false); }
+        catch (e) { if (!(e.data && e.data.suspicious && confirm(e.message + "\n\nBu fayl to'g'rimi? Baribir yuklansinmi?"))) throw e;
+          msg.textContent = "Yuklanmoqda…"; r = await send(true); }
+        msg.textContent = `Yuklandi: ${r.rows} ta qarzdor mijoz ✓`;
         setTimeout(loadSources, 1200); loadDebtsSilently(); } catch (e) { msg.textContent = e.message; } imp.value = ""; };
   });
 }
@@ -1274,9 +1768,14 @@ $("#addSrcBtn").onclick = () => openModal("Yangi manba", `
   </div>`, async () => { await api("/api/admin/sources/save", {key: $("#nsKey").value.trim().toLowerCase(), kind: $("#nsKind").value,
     title: $("#nsTitle").value, host: $("#nsHost").value, enabled: true}); loadSources(); });
 
-async function loadSettings() { const j = await api("/api/admin/sources"); $("#syncMin").value = j.sync_minutes; $("#payWait").value = j.payment_wait_days; $("#setMsg").textContent = ""; }
-$("#saveSetBtn").onclick = async () => { try { await api("/api/admin/settings", {sync_minutes: +$("#syncMin").value, payment_wait_days: +$("#payWait").value}); $("#setMsg").textContent = "Saqlandi ✓"; }
-  catch (e) { $("#setMsg").textContent = e.message; } };
+async function loadSettings() { const j = await api("/api/admin/sources"); $("#syncMin").value = j.sync_minutes; $("#payWait").value = j.payment_wait_days;
+  $$("[data-pol]").forEach(el => el.value = (j.limit_policy || {})[el.dataset.pol] ?? ""); $("#setMsg").textContent = "";
+  loadTgSettings(); }
+$("#saveSetBtn").onclick = async () => { const msg = $("#setMsg");
+  const pol = {}; $$("[data-pol]").forEach(el => pol[el.dataset.pol] = el.value);
+  try { await api("/api/admin/settings", {sync_minutes: +$("#syncMin").value, payment_wait_days: +$("#payWait").value, limit_policy: pol});
+    msg.className = "ok-msg"; msg.textContent = "Saqlandi ✓"; }
+  catch (e) { msg.className = "err"; msg.textContent = e.message; } };
 
 /* ================= Boshlash ================= */
 (async () => {
