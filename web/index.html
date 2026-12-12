@@ -267,6 +267,20 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
   text-decoration: none; font-weight: 600; padding: 6px; }
 .app-dl:hover { text-decoration: underline; }
 @media (max-width: 700px) { .appbar { margin: 10px 12px 0; } }
+/* to'lov va'dasi (faqat admin) */
+.prombar { font-size: 14px; background: var(--warning-soft); border: 1px solid var(--warning); border-radius: var(--radius);
+  padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.prombar b { font-weight: 650; }
+.prombar .spacer { flex: 1; }
+.prombar .late { color: var(--critical-text); }
+.pbadge { display: inline-flex; margin-top: 4px; }
+.prombox { margin: 0 12px 10px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1);
+  font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.prombox .pn { color: var(--text-secondary); flex-basis: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.prombox .who { color: var(--text-muted); font-size: 12px; }
+.mc-orders .prombox { margin: 4px 0 8px; }
+.qd { display: flex; flex-wrap: wrap; gap: 6px; }
+textarea.inp { height: auto; min-height: 72px; padding: 9px 12px; resize: vertical; line-height: 1.4; }
 .note { font-size: 12px; color: var(--text-secondary); background: var(--warning-soft); border-radius: 10px; padding: 9px 12px; }
 
 /* --- modal --- */
@@ -530,6 +544,13 @@ body { overflow-x: clip; }
         <option value="cash">Faqat naqd (limit 0)</option>
         <option value="near">Limitga yaqinlar</option>
       </select>
+      <select class="inp hidden" id="fProm" aria-label="To'lov va'dasi">
+        <option value="">Barcha va'dalar</option>
+        <option value="today">📅 Bugun pul beradiganlar</option>
+        <option value="late">Va'da sanasi o'tganlar</option>
+        <option value="soon">Keyingi kunlarga va'da berganlar</option>
+        <option value="any">Va'da berganlar (hammasi)</option>
+      </select>
       <div class="seg" id="chartCur" role="group" aria-label="Grafiklar valyutasi"><button data-c="UZS" class="on">So'm</button><button data-c="USD">Dollar</button></div>
       <button class="btn sm" id="resetBtn">Tozalash</button>
       <div class="spacer"></div>
@@ -540,6 +561,7 @@ body { overflow-x: clip; }
       Sizning akkauntingizga hali agent nomi yoki hudud biriktirilmagan.<br>Admin "Admin panel → Akkauntlar" bo'limida biriktirishi kerak.
     </div></div>
 
+    <div class="prombar hidden" id="promBar"></div>
     <div class="kpis" id="kpis"></div>
     <div class="status-row" id="statusRow"></div>
 
@@ -730,7 +752,7 @@ async function api(path, body) {
 
 const S = { user: null, rows: [], sources: [], clients: [], sort: {k: "uzs", dir: -1}, shown: 100, open: new Set(),
   chartCur: "UZS", adminTab: "users", users: [], agents: [], cities: [], pending: {}, payments: [], payFlt: "pending", waitDays: 3,
-  disc: {}, hist: null, histKey: null, histSince: "", histDays: 90, limits: {}, limSt: new Map(), limWarn: 90 };
+  disc: {}, hist: null, histKey: null, histSince: "", histDays: 90, limits: {}, limSt: new Map(), limWarn: 90, promises: {} };
 const ROLE_NAME = {admin: "Admin", agent: "Agent", courier: "Dostavshik"};
 
 /* ================= Kirish ================= */
@@ -768,6 +790,7 @@ function startApp(user) {
   $("#pageDate").textContent = `${d.getDate()}-${MON[d.getMonth()]}, ${d.getFullYear()}`;
   const isAdmin = user.role === "admin";
   $("#adminTabBtn").classList.toggle("hidden", !isAdmin);
+  $("#fProm").classList.toggle("hidden", !isAdmin); if (!isAdmin) $("#fProm").value = "";
   $("#chartTitle").textContent = user.role !== "agent" ? "Agentlar bo'yicha qarz" : "Manbalar bo'yicha qarz";
   setTab("dash"); loadDebts();
 }
@@ -789,6 +812,7 @@ async function loadDebts() {
     S.rows = j.rows; S.sources = j.sources; S.pending = j.pending || {};
     S.disc = j.discipline || {}; S.histSince = j.history_since || ""; S.histDays = j.history_days || 90; S.histKey = null;
     S.limits = j.limits || {}; S.limWarn = j.limit_warn || 90; S.limSt = limStates();
+    S.promises = j.promises || {};
     S.tg = j.tg || {}; renderTgBtn();
     loadPayments();
     $("#scopeEmpty").classList.toggle("hidden", !j.scope_empty);
@@ -860,10 +884,15 @@ const limMatch = (r, f) => { if (!f) return true; const st = limSt(r.source, r.c
 const fmtCur = (cur, v) => cur === "USD" ? "$" + fmtUSD(v) : fmtUZS(v) + " so'm";
 
 // skipAge — qarz yoshi kartochkasi uchun: u yoshi filtridan tashqari hamma filtrni oladi (guruhlar orasida o'tish uchun)
+// To'lov va'dasi (faqat admin ko'radi): mijoz qachon pul berishini aytgani — sana (telefon sanasi bo'yicha) va izoh
+const todayStr = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const promOf = (src, ck) => (S.promises || {})[src + "|" + ck];
+const promSt = p => !p ? "" : p.day === todayStr() ? "today" : p.day < todayStr() ? "late" : "soon";
+const promMatch = (r, f) => { if (!f) return true; const st = promSt(promOf(r.source, r.client_id || r.client)); return f === "any" ? !!st : st === f; };
 function filtered(skipAge) {
   const q = $("#q").value.trim().toLowerCase(), fs = $("#fSource").value, fa = $("#fAgent").value, age = skipAge ? "" : $("#fAge").value;
-  const fl = $("#fLim").value;
-  return S.rows.filter(r => (!fs || r.source === fs) && (!fa || agentLabel(r) === fa) && ageMatch(r, age) && limMatch(r, fl)
+  const fl = $("#fLim").value, fp = $("#fProm").value;
+  return S.rows.filter(r => (!fs || r.source === fs) && (!fa || agentLabel(r) === fa) && ageMatch(r, age) && limMatch(r, fl) && promMatch(r, fp)
     && (!q || [r.client, r.firm, r.phone, r.city, r.agent, r.order_no].some(v => (v || "").toLowerCase().includes(q))));
 }
 function groupClients(rows) {
@@ -890,7 +919,7 @@ function renderDash() {
   const rows = filtered();
   S.clients = groupClients(rows);
   const base = filtered(true);
-  renderKpis(rows); renderStatus(base); renderAge(base); renderBars(rows); renderTable(); loadHistory();
+  renderPromBar(); renderKpis(rows); renderStatus(base); renderAge(base); renderBars(rows); renderTable(); loadHistory();
 }
 // Holat kartochkasi / KPI bosilganda — filtr yoqiladi yoki o'chiriladi
 function setStatus(st) {
@@ -1153,7 +1182,7 @@ function renderTable() {
   body.innerHTML = page.map(c => {
     const open = S.open.has(c.key);
     let h = `<tr class="cl ${open ? "open" : ""}" data-k="${esc(c.key)}">
-      <td class="cname"><b>${esc(c.client)}</b>${c.firm ? `<div class="muted">${esc(c.firm)}</div>` : ""}</td>
+      <td class="cname"><b>${esc(c.client)}</b>${c.firm ? `<div class="muted">${esc(c.firm)}</div>` : ""}${promBadge(c)}</td>
       <td class="${showAgent ? "" : "hidden"}">${esc(c.agent)}</td>
       <td class="hide-m hide-t"><span class="badge src">${esc(srcTitle(c.source))}</span></td>
       <td class="hide-m">${esc(c.city)}</td>
@@ -1163,7 +1192,7 @@ function renderTable() {
       <td class="num ${hasUSD ? "" : "hidden"}">${c.usd ? fmtUSD(c.usd) : '<span class="muted">—</span>'}${c.pUSD ? `<span class="pend">⏳ ${fmtUSD(c.pUSD)}</span>` : ""}</td>
       <td>${overdueBadge(c.overdue, c.unk)}</td>
       <td class="hide-m">${limCell(c)}</td></tr>`;
-    if (open) h += `<tr class="sub"><td colspan="10">${payBar(c)}${limitBox(c)}${ordersTable(c)}</td></tr>`;
+    if (open) h += `<tr class="sub"><td colspan="10">${payBar(c)}${promBox(c)}${limitBox(c)}${ordersTable(c)}</td></tr>`;
     return h;
   }).join("");
   // telefon uchun kartochkalar
@@ -1173,12 +1202,12 @@ function renderTable() {
       (c.pUZS ? `<span class="pend">⏳ ${fmtUZS(c.pUZS)} kutilmoqda</span>` : "") + (c.pUSD ? `<span class="pend">⏳ $${fmtUSD(c.pUSD)} kutilmoqda</span>` : "");
     const meta = [c.city, showAgent ? c.agent : "", srcTitle(c.source)].filter(Boolean).map(esc).join(" · ");
     return `<div class="mcard ${open ? "open" : ""}" data-k="${esc(c.key)}">
-      <div class="mc-top"><div class="mc-name"><b>${esc(c.client)}</b>${c.firm ? `<div class="muted small">${esc(c.firm)}</div>` : ""}</div>
+      <div class="mc-top"><div class="mc-name"><b>${esc(c.client)}</b>${c.firm ? `<div class="muted small">${esc(c.firm)}</div>` : ""}${promBadge(c)}</div>
         <div class="mc-amt">${amt}</div></div>
       <div class="mc-meta">${meta}</div>
       <div class="mc-bot">${c.overdue == null && !c.unk ? "" : overdueBadge(c.overdue, c.unk)}${limCell(c, true)}${c.orders.length > 1 ? `<span class="muted small">${c.orders.length} ta buyurtma</span>` : ""}
         ${c.phone ? `<a class="btn sm mc-call" href="tel:${tel(c)}" onclick="event.stopPropagation()">${ICON_PHONE}${esc(c.phone)}</a>` : ""}</div>
-      ${open ? `<div class="mc-orders">${payBar(c)}${limitBox(c)}${ordersMobile(c)}</div>` : ""}</div>`;
+      ${open ? `<div class="mc-orders">${payBar(c)}${promBox(c)}${limitBox(c)}${ordersMobile(c)}</div>` : ""}</div>`;
   }).join("");
   $("#moreWrap").classList.toggle("hidden", list.length <= S.shown);
   $("#moreBtn").textContent = `Yana ko'rsatish (${list.length - S.shown} ta qoldi)`;
@@ -1188,6 +1217,79 @@ function renderTable() {
   $$("[data-pay]").forEach(b => b.onclick = e => { e.stopPropagation(); payForm(S.clients.find(x => x.key === b.dataset.pay)); });
   $$("[data-lim]").forEach(b => b.onclick = e => { e.stopPropagation(); limitForm(S.clients.find(x => x.key === b.dataset.lim)); });
   $$(".limbox").forEach(el => el.onclick = e => e.stopPropagation());
+  $$("[data-prom]").forEach(b => b.onclick = e => { e.stopPropagation(); promiseForm(S.clients.find(x => x.key === b.dataset.prom)); });
+  $$(".prombox").forEach(el => el.onclick = e => e.stopPropagation());
+}
+
+/* ================= To'lov va'dasi (faqat admin) ================= */
+const isAdm = () => S.user && S.user.role === "admin";
+function promBadge(c) {
+  const p = isAdm() && promOf(c.source, c.ck), st = promSt(p);
+  if (!st) return "";
+  const t = p.note ? ` title="${esc(p.note)}"` : "";
+  return `<div class="pbadge">${st === "today" ? `<span class="badge warn"${t}>📅 Bugun pul beradi</span>`
+    : st === "late" ? `<span class="badge crit"${t}>📅 Va'da ${fmtDate(p.day)} edi</span>`
+    : `<span class="badge src"${t}>📅 ${fmtDate(p.day)}</span>`}</div>`;
+}
+function promBox(c) {
+  if (!isAdm()) return "";
+  const p = promOf(c.source, c.ck), st = promSt(p);
+  if (!p) return `<div class="prombox"><span class="muted">To'lov va'dasi belgilanmagan</span>
+    <button class="btn sm" data-prom="${esc(c.key)}">📅 Pul beradigan sanani belgilash</button></div>`;
+  const lbl = st === "today" ? '<span class="badge warn">Bugun</span>' : st === "late" ? '<span class="badge crit">Sana o\'tdi</span>' : "";
+  return `<div class="prombox"><span>📅 Pul beradigan sana: <b>${fmtDate(p.day)}</b></span>${lbl}
+    <span class="who">${esc(p.by)}${p.at ? ", " + fmtDate(p.at) : ""}</span>
+    <button class="btn sm" data-prom="${esc(c.key)}">O'zgartirish</button>
+    ${p.note ? `<div class="pn">${esc(p.note)}</div>` : ""}</div>`;
+}
+function promiseForm(c) {
+  if (!c) return;
+  const p = promOf(c.source, c.ck) || {};
+  const plus = n => { const d = new Date(); d.setDate(d.getDate() + n);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  openModal("To'lov va'dasi", `
+    <div class="pay-cl"><b>${esc(c.client)}</b>${c.firm ? ` <span class="muted">· ${esc(c.firm)}</span>` : ""}
+      <div class="muted small">${esc(srcTitle(c.source))} · ${esc(c.agent)}${c.city ? " · " + esc(c.city) : ""}</div></div>
+    <label class="fld">Pul beradigan sana (kun, oy, yil)<input class="inp" id="prDay" type="date" value="${esc(p.day || "")}"></label>
+    <div class="qd"><button type="button" class="btn sm" data-d="0">Bugun</button><button type="button" class="btn sm" data-d="1">Ertaga</button>
+      <button type="button" class="btn sm" data-d="3">3 kundan keyin</button><button type="button" class="btn sm" data-d="7">1 haftadan keyin</button></div>
+    <label class="fld">Izoh<textarea class="inp" id="prNote" maxlength="500" placeholder="Masalan: oylik tushgach, yarmini beradi…">${esc(p.note || "")}</textarea></label>
+    <div class="note">Faqat adminlarga ko'rinadi. Sana bugunga to'g'ri kelganda mijoz "Bugun pul beradiganlar" filtrida chiqadi.
+      Mijoz qarzini to'liq yopsa, va'da o'zi o'chadi.</div>
+    ${p.day ? '<div><button type="button" class="btn sm danger" id="prDel">Va\'dani o\'chirish</button></div>' : ""}`,
+    async () => {
+      const day = $("#prDay").value;
+      if (!day) throw new Error("Sanani tanlang");
+      await api("/api/admin/promise/save", {source: c.source, client_key: c.ck, client: c.client, day, note: $("#prNote").value});
+      await loadDebts();
+    }, "Saqlash");
+  $$("#mBody [data-d]").forEach(b => b.onclick = () => { $("#prDay").value = plus(+b.dataset.d); });
+  const del = $("#prDel");
+  if (del) del.onclick = async () => {
+    try { await api("/api/admin/promise/save", {source: c.source, client_key: c.ck, client: c.client, day: ""}); closeModal(); await loadDebts(); }
+    catch (e) { $("#mErr").textContent = e.message; } };
+}
+// Dashboard tepasida: bugun pul berishi kerak bo'lganlar (va va'dasi o'tganlar) — bosilsa filtr
+function renderPromBar() {
+  const bar = $("#promBar");
+  if (!isAdm()) { bar.classList.add("hidden"); return; }
+  const g = {today: new Map(), late: new Map()};
+  for (const r of S.rows) { const ck = r.client_id || r.client, st = promSt(promOf(r.source, ck));
+    if (!g[st]) continue; const k = r.source + "|" + ck, x = g[st].get(k) || {uzs: 0, usd: 0};
+    if (r.currency === "USD") x.usd += r.debt; else x.uzs += r.debt; g[st].set(k, x); }
+  const sum = m => { let u = 0, d = 0; for (const x of m.values()) { u += x.uzs; d += x.usd; }
+    return [u ? fmtUZS(u) + " so'm" : "", d ? "$" + fmtUSD(d) : ""].filter(Boolean).join(" + "); };
+  const f = $("#fProm").value;
+  if (!g.today.size && !g.late.size && !f) { bar.classList.add("hidden"); return; }
+  bar.classList.remove("hidden");
+  bar.innerHTML = (g.today.size ? `<span>📅 Bugun <b>${g.today.size} ta mijoz</b> pul berishi kerak${sum(g.today) ? ` · qarzi ${sum(g.today)}` : ""}</span>`
+      : `<span>📅 Bugun pul berishga va'da qilgan mijoz yo'q</span>`) +
+    (g.late.size ? `<span class="late">· ${g.late.size} tasining va'da sanasi o'tgan</span>` : "") + `<span class="spacer"></span>` +
+    (g.today.size ? `<button class="btn sm ${f === "today" ? "primary" : ""}" data-pf="today">${f === "today" ? "✓ Bugungilar" : "Ko'rsatish"}</button>` : "") +
+    (g.late.size ? `<button class="btn sm ${f === "late" ? "primary" : ""}" data-pf="late">${f === "late" ? "✓ O'tganlar" : "Va'dasi o'tganlar"}</button>` : "") +
+    (f ? `<button class="btn sm" data-pf="">Hammasi</button>` : "");
+  $$("#promBar [data-pf]").forEach(b => b.onclick = () => { $("#fProm").value = b.dataset.pf; S.shown = 100; renderDash();
+    if (b.dataset.pf) $("#tbl").closest(".card").scrollIntoView({behavior: "smooth", block: "start"}); });
 }
 
 /* ================= Kredit limiti ================= */
@@ -1377,19 +1479,20 @@ function ordersTable(c) {
 $$("#tbl th").forEach(th => th.onclick = () => { if (th.classList.contains("nosort")) return; const k = th.dataset.k;
   S.sort = S.sort.k === k ? {k, dir: -S.sort.dir} : {k, dir: ["client", "agent", "source", "city"].includes(k) ? 1 : -1}; renderTable(); });
 let qT; $("#q").oninput = () => { clearTimeout(qT); qT = setTimeout(() => { S.shown = 100; renderDash(); }, 150); };
-["#fSource", "#fAgent", "#fAge", "#fLim"].forEach(s => $(s).onchange = () => { S.shown = 100; if ($("#fAge").value === "od") S.sort = {k: "overdue", dir: 1}; renderDash(); });
-$("#resetBtn").onclick = () => { $("#q").value = ""; $("#fSource").value = ""; $("#fAgent").value = ""; $("#fAge").value = ""; $("#fLim").value = "";
+["#fSource", "#fAgent", "#fAge", "#fLim", "#fProm"].forEach(s => $(s).onchange = () => { S.shown = 100; if ($("#fAge").value === "od") S.sort = {k: "overdue", dir: 1}; renderDash(); });
+$("#resetBtn").onclick = () => { $("#q").value = ""; $("#fSource").value = ""; $("#fAgent").value = ""; $("#fAge").value = ""; $("#fLim").value = ""; $("#fProm").value = "";
   S.shown = 100; renderDash(); };
 $("#moreBtn").onclick = () => { S.shown += 200; renderTable(); };
 // valyuta hamma grafiklar uchun bitta (filtrlar qatorida)
 $$("#chartCur button").forEach(b => b.onclick = () => { S.chartCur = b.dataset.c; $$("#chartCur button").forEach(x => x.classList.toggle("on", x === b)); renderDash(); });
 $("#csvBtn").onclick = () => {
   const head = ["Mijoz", "Firma", "Agent", "Manba", "Hudud", "Telefon", "Buyurtma", "Sana", "To'lov muddati", "Valyuta", "Summa", "To'langan", "Qarz", "Muddat (kun)", "Qarz yoshi",
-    "Mijoz limiti", "Limit ishlatilgan, %"];
+    "Mijoz limiti", "Limit ishlatilgan, %", ...(isAdm() ? ["To'lov va'dasi", "Va'da izohi"] : [])];
   const lines = [head];
   for (const r of filtered()) { const l = limOf(r.source, r.client_id || r.client)[r.currency] || {};
     lines.push([r.client, r.firm, agentLabel(r), srcTitle(r.source), r.city, r.phone, r.order_no, fmtDate(r.date), fmtDate(r.due),
-    r.currency, r.total, r.paid, r.debt, r.day_exp ?? "", ageName(ageOf(r)), l.limit ?? "", l.pct ?? (l.limit === 0 && l.used > 0 ? "naqd" : "")]); }
+    r.currency, r.total, r.paid, r.debt, r.day_exp ?? "", ageName(ageOf(r)), l.limit ?? "", l.pct ?? (l.limit === 0 && l.used > 0 ? "naqd" : ""),
+    ...(isAdm() ? (p => [p ? fmtDate(p.day) : "", p ? p.note : ""])(promOf(r.source, r.client_id || r.client)) : [])]); }
   const csv = "﻿" + lines.map(l => l.map(v => { v = String(v ?? ""); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(";")).join("\r\n");
   const name = "qarzdorlik_" + new Date().toISOString().slice(0, 10) + ".csv";
   // Android ilovada brauzerdagi kabi yuklab olish ishlamaydi — fayl ilova orqali telefonga saqlanadi

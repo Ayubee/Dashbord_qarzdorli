@@ -120,6 +120,9 @@ class DB:
         CREATE TABLE IF NOT EXISTS client_limits(
             source TEXT NOT NULL, client_key TEXT NOT NULL, currency TEXT NOT NULL, amount REAL NOT NULL, note TEXT,
             set_by INTEGER, set_at TEXT, PRIMARY KEY(source, client_key, currency));
+        CREATE TABLE IF NOT EXISTS client_promises(
+            source TEXT NOT NULL, client_key TEXT NOT NULL, client TEXT, day TEXT NOT NULL, note TEXT,
+            set_by INTEGER, set_at TEXT, PRIMARY KEY(source, client_key));
         CREATE TABLE IF NOT EXISTS limit_log(
             id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, user_id INTEGER, source TEXT, client_key TEXT,
             client TEXT, what TEXT, old TEXT, new TEXT, note TEXT);
@@ -850,6 +853,10 @@ def store_rows(key, rows, sample=None, force=False):
     except Exception:
         traceback.print_exc()
     try:
+        tidy_promises(key, rows)
+    except Exception:
+        traceback.print_exc()
+    try:
         take_snapshot(key)
     except Exception:
         traceback.print_exc()
@@ -1144,6 +1151,65 @@ def relink_payments(source, rows):
             new = next(iter(cand))
             db.x("UPDATE payments SET client_key=? WHERE id=?", (new, p["id"]))
             log(f"[pay] #{p['id']} {source}/{p['client']}: mijoz kaliti yangilandi ({p['client_key']} -> {new})")
+
+
+# ============================================================== to'lov va'dasi (faqat admin)
+def promises():
+    """{"manba|mijoz kaliti": {"day": "YYYY-MM-DD", "note", "by", "at"}} — mijoz qachon pul berishini aytgani."""
+    return {f"{r['source']}|{r['client_key']}": {"day": r["day"], "note": r["note"] or "", "at": r["set_at"] or "",
+                                                  "by": r["full_name"] or r["username"] or ""}
+            for r in db.q("SELECT p.*, u.full_name, u.username FROM client_promises p "
+                          "LEFT JOIN users u ON u.id=p.set_by")}
+
+
+def promise_save(u, b):
+    """Admin: mijozga to'lov va'dasi sanasi va izoh. Sana bo'sh — va'da o'chiriladi. O'zgarish limit jurnaliga yoziladi."""
+    src, ck = str(b.get("source") or ""), str(b.get("client_key") or "")
+    client = str(b.get("client") or "").strip()[:200]
+    note = str(b.get("note") or "").strip()[:500]
+    day = str(b.get("day") or "").strip()
+    if not db.one("SELECT 1 FROM sources WHERE key=?", (src,)) or not ck:
+        return 404, {"error": "Mijoz topilmadi"}
+    if day:
+        try:
+            d = datetime.strptime(day, "%Y-%m-%d").date()
+        except ValueError:
+            return 400, {"error": "Sanani to'g'ri kiriting (kun, oy, yil)"}
+        if not 2020 <= d.year <= 2100:
+            return 400, {"error": "Sanani to'g'ri kiriting (kun, oy, yil)"}
+        day = d.isoformat()
+    old = db.one("SELECT day, note FROM client_promises WHERE source=? AND client_key=?", (src, ck))
+    fmt = lambda x, n: (datetime.strptime(x, "%Y-%m-%d").strftime("%d.%m.%Y") + (f" ({n})" if n else "")) if x else "—"
+    if day:
+        db.x("INSERT INTO client_promises(source, client_key, client, day, note, set_by, set_at) VALUES(?,?,?,?,?,?,?) "
+             "ON CONFLICT(source, client_key) DO UPDATE SET client=excluded.client, day=excluded.day, note=excluded.note, "
+             "set_by=excluded.set_by, set_at=excluded.set_at", (src, ck, client, day, note, u["id"], now_s()))
+    else:
+        db.x("DELETE FROM client_promises WHERE source=? AND client_key=?", (src, ck))
+    before, after = fmt(old["day"], old["note"]) if old else "—", fmt(day, note)
+    if before != after:
+        db.x("INSERT INTO limit_log(ts, user_id, source, client_key, client, what, old, new, note) VALUES(?,?,?,?,?,?,?,?,?)",
+             (now_s(), u["id"], src, ck, client, "To'lov va'dasi", before, after, ""))
+    return 200, {"ok": True}
+
+
+def tidy_promises(source, rows):
+    """Yangilangandan keyin: mijoz kaliti o'zgargan bo'lsa (Linko API / Excel) — va'da shu nomdagi yagona mijozga
+    ko'chadi; qarzi butunlay yopilgan mijozning va'dasi o'chiriladi (u bajarildi)."""
+    keys, by_name = set(), {}
+    for r in rows:
+        if (r.get("debt") or 0) > 0:
+            keys.add(ckey(r))
+            by_name.setdefault(_nm(r.get("client")), set()).add(ckey(r))
+    for p in db.q("SELECT client_key, client FROM client_promises WHERE source=?", (source,)):
+        if p["client_key"] in keys:
+            continue
+        cand = by_name.get(_nm(p["client"])) or set()
+        new = next(iter(cand)) if len(cand) == 1 else None
+        if new and not db.one("SELECT 1 FROM client_promises WHERE source=? AND client_key=?", (source, new)):
+            db.x("UPDATE client_promises SET client_key=? WHERE source=? AND client_key=?", (new, source, p["client_key"]))
+        else:
+            db.x("DELETE FROM client_promises WHERE source=? AND client_key=?", (source, p["client_key"]))
 
 
 def match_payments(source):
@@ -1620,7 +1686,8 @@ def api_debts(u, qs):
             "scope_empty": scope is not None and not scope["agents"] and not scope["cities"],
             "discipline": discipline(vis), "history_since": setting("history_since"),
             "history_days": HISTORY_DAYS, "limits": {k: v for k, v in limits.items() if k in vis},
-            "limit_warn": limit_policy()["warn_pct"], "tg": tg_me(u)}
+            "limit_warn": limit_policy()["warn_pct"], "tg": tg_me(u),
+            "promises": promises() if u["role"] == "admin" else {}}
 
 
 def admin_users():
@@ -1793,7 +1860,7 @@ def admin_delete_source(b):
     if n:   # manbasiz ular hech qachon tekshirilmaydi va "osilib" qoladi
         return 400, {"error": f"Bu manbada {n} ta kutilayotgan to'lov bor. Avval ularni qabul qiling yoki rad eting."}
     for t in ("debt_layers", "debt_events", "debt_snapshots", "snapshot_runs", "clients_seen", "client_limits",
-              "client_terms", "limit_log", "alert_state", "debts"):
+              "client_terms", "client_promises", "limit_log", "alert_state", "debts"):
         db.x(f"DELETE FROM {t} WHERE source=?", (key,))
     db.x("DELETE FROM user_agents WHERE source=?", (key,))
     db.x("DELETE FROM user_cities WHERE source=?", (key,))
@@ -2524,6 +2591,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(*payment_decide(u, b))
             if path == "/api/admin/limits/save":
                 return self._send(*limits_save(u, b))
+            if path == "/api/admin/promise/save":
+                return self._send(*promise_save(u, b))
             if path == "/api/admin/tg/save":
                 return self._send(*admin_tg_save(b))
             if path == "/api/admin/tg/settings":
