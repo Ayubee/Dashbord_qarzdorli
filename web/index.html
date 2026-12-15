@@ -268,11 +268,28 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
 .app-dl:hover { text-decoration: underline; }
 @media (max-width: 700px) { .appbar { margin: 10px 12px 0; } }
 /* to'lov va'dasi (faqat admin) */
-.prombar { font-size: 14px; background: var(--warning-soft); border: 1px solid var(--warning); border-radius: var(--radius);
-  padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-.prombar b { font-weight: 650; }
-.prombar .spacer { flex: 1; }
-.prombar .late { color: var(--critical-text); }
+.promcard { border-color: var(--warning); }
+.promcard .card-h { flex-wrap: wrap; }
+.promcard .card-b { padding-top: 12px; }
+.pr-tot { font-size: 14px; }
+.pr-tot b { font-weight: 650; }
+.pr-list { display: flex; flex-direction: column; }
+.pr-row { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr) auto; gap: 4px 14px;
+  align-items: center; padding: 10px 0; border-top: 1px solid var(--border); cursor: pointer; font-size: 13px; }
+.pr-row:hover { background: var(--surface-2, rgba(127,127,127,.06)); }
+.pr-row .nm b { font-weight: 600; overflow-wrap: anywhere; }
+.pr-row .nt { color: var(--text-secondary); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pr-row .amt { font-weight: 650; text-align: right; white-space: nowrap; }
+.pr-row a { color: inherit; }
+.pr-sec { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 18px 0 4px; font-size: 14px; }
+.pr-sec b { font-weight: 650; color: var(--critical-text); }
+.pr-empty { padding: 6px 0 2px; }
+@media (max-width: 900px) {
+  .pr-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .pr-row .ag, .pr-row .ph { grid-column: 1; }
+  .pr-row .amt { grid-column: 2; grid-row: 1; }
+  .pr-row .go { grid-column: 2; grid-row: 2 / span 2; }
+}
 .pbadge { display: inline-flex; margin-top: 4px; }
 .prombox { margin: 0 12px 10px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1);
   font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
@@ -280,6 +297,8 @@ details.sample pre { max-height: 220px; overflow: auto; font-size: 11px; backgro
 .prombox .who { color: var(--text-muted); font-size: 12px; }
 .mc-orders .prombox { margin: 4px 0 8px; }
 .qd { display: flex; flex-wrap: wrap; gap: 6px; }
+.dsel { display: grid; grid-template-columns: 1fr 2fr 1.3fr; gap: 8px; margin-top: 6px; }
+.dsel select { width: 100%; min-width: 0; }
 textarea.inp { height: auto; min-height: 72px; padding: 9px 12px; resize: vertical; line-height: 1.4; }
 .note { font-size: 12px; color: var(--text-secondary); background: var(--warning-soft); border-radius: 10px; padding: 9px 12px; }
 
@@ -547,7 +566,7 @@ body { overflow-x: clip; }
       <select class="inp hidden" id="fProm" aria-label="To'lov va'dasi">
         <option value="">Barcha va'dalar</option>
         <option value="today">📅 Bugun pul beradiganlar</option>
-        <option value="late">Va'da sanasi o'tganlar</option>
+        <option value="late">Va'da berib to'lamaganlar</option>
         <option value="soon">Keyingi kunlarga va'da berganlar</option>
         <option value="any">Va'da berganlar (hammasi)</option>
       </select>
@@ -561,7 +580,7 @@ body { overflow-x: clip; }
       Sizning akkauntingizga hali agent nomi yoki hudud biriktirilmagan.<br>Admin "Admin panel → Akkauntlar" bo'limida biriktirishi kerak.
     </div></div>
 
-    <div class="prombar hidden" id="promBar"></div>
+    <div class="card promcard hidden" id="promBar"></div>
     <div class="kpis" id="kpis"></div>
     <div class="status-row" id="statusRow"></div>
 
@@ -1245,12 +1264,19 @@ function promBox(c) {
 function promiseForm(c) {
   if (!c) return;
   const p = promOf(c.source, c.ck) || {};
-  const plus = n => { const d = new Date(); d.setDate(d.getDate() + n);
-    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  // kun / oy / yil — oddiy ro'yxatlar: brauzer va telefonning o'z sana maydoni (type=date) ba'zida yozilganni qabul qilmaydi
+  const OYLAR = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
+  const y0 = new Date().getFullYear();
+  const [py, pm, pd] = (p.day || "").split("-").map(Number);
+  const opt = (v, t, sel) => `<option value="${v}"${sel ? " selected" : ""}>${t}</option>`;
+  const years = [...new Set([py, y0 - 1, y0, y0 + 1, y0 + 2].filter(Boolean))].sort();
   openModal("To'lov va'dasi", `
     <div class="pay-cl"><b>${esc(c.client)}</b>${c.firm ? ` <span class="muted">· ${esc(c.firm)}</span>` : ""}
       <div class="muted small">${esc(srcTitle(c.source))} · ${esc(c.agent)}${c.city ? " · " + esc(c.city) : ""}</div></div>
-    <label class="fld">Pul beradigan sana (kun, oy, yil)<input class="inp" id="prDay" type="date" value="${esc(p.day || "")}"></label>
+    <div class="fld">Pul beradigan sana (kun, oy, yil)<div class="dsel">
+      <select class="inp" id="prD" aria-label="Kun"><option value="">Kun</option>${Array.from({length: 31}, (_, i) => opt(i + 1, i + 1, pd === i + 1)).join("")}</select>
+      <select class="inp" id="prM" aria-label="Oy"><option value="">Oy</option>${OYLAR.map((m, i) => opt(i + 1, m, pm === i + 1)).join("")}</select>
+      <select class="inp" id="prY" aria-label="Yil">${years.map(y => opt(y, y, (py || y0) === y)).join("")}</select></div></div>
     <div class="qd"><button type="button" class="btn sm" data-d="0">Bugun</button><button type="button" class="btn sm" data-d="1">Ertaga</button>
       <button type="button" class="btn sm" data-d="3">3 kundan keyin</button><button type="button" class="btn sm" data-d="7">1 haftadan keyin</button></div>
     <label class="fld">Izoh<textarea class="inp" id="prNote" maxlength="500" placeholder="Masalan: oylik tushgach, yarmini beradi…">${esc(p.note || "")}</textarea></label>
@@ -1258,38 +1284,82 @@ function promiseForm(c) {
       Mijoz qarzini to'liq yopsa, va'da o'zi o'chadi.</div>
     ${p.day ? '<div><button type="button" class="btn sm danger" id="prDel">Va\'dani o\'chirish</button></div>' : ""}`,
     async () => {
-      const day = $("#prDay").value;
-      if (!day) throw new Error("Sanani tanlang");
+      const d = +$("#prD").value, m = +$("#prM").value, y = +$("#prY").value;
+      if (!d || !m || !y) throw new Error("Kun, oy va yilni tanlang");
+      if (new Date(y, m - 1, d).getMonth() !== m - 1) throw new Error(`${OYLAR[m - 1]}da ${d}-kun yo'q`);
+      const day = y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0");
       await api("/api/admin/promise/save", {source: c.source, client_key: c.ck, client: c.client, day, note: $("#prNote").value});
       await loadDebts();
     }, "Saqlash");
-  $$("#mBody [data-d]").forEach(b => b.onclick = () => { $("#prDay").value = plus(+b.dataset.d); });
+  $$("#mBody [data-d]").forEach(b => b.onclick = () => { const d = new Date(); d.setDate(d.getDate() + +b.dataset.d);
+    if (![...$("#prY").options].some(o => +o.value === d.getFullYear())) $("#prY").insertAdjacentHTML("beforeend", opt(d.getFullYear(), d.getFullYear()));
+    $("#prD").value = d.getDate(); $("#prM").value = d.getMonth() + 1; $("#prY").value = d.getFullYear(); });
   const del = $("#prDel");
   if (del) del.onclick = async () => {
     try { await api("/api/admin/promise/save", {source: c.source, client_key: c.ck, client: c.client, day: ""}); closeModal(); await loadDebts(); }
     catch (e) { $("#mErr").textContent = e.message; } };
 }
-// Dashboard tepasida: bugun pul berishi kerak bo'lganlar (va va'dasi o'tganlar) — bosilsa filtr
+// Dashboard tepasida (faqat admin): "Bugun keladigan pullar" — bugun pul berishga va'da qilgan mijozlar ro'yxati;
+// sanasi o'tib ham qarzini yopmaganlar "Va'da berib to'lamaganlar" bo'limida alohida turadi (va filtrda)
 function renderPromBar() {
   const bar = $("#promBar");
   if (!isAdm()) { bar.classList.add("hidden"); return; }
-  const g = {today: new Map(), late: new Map()};
-  for (const r of S.rows) { const ck = r.client_id || r.client, st = promSt(promOf(r.source, ck));
-    if (!g[st]) continue; const k = r.source + "|" + ck, x = g[st].get(k) || {uzs: 0, usd: 0};
-    if (r.currency === "USD") x.usd += r.debt; else x.uzs += r.debt; g[st].set(k, x); }
-  const sum = m => { let u = 0, d = 0; for (const x of m.values()) { u += x.uzs; d += x.usd; }
-    return [u ? fmtUZS(u) + " so'm" : "", d ? "$" + fmtUSD(d) : ""].filter(Boolean).join(" + "); };
+  // manba / agent filtri hisobga olinadi, va'da filtri esa yo'q (ikkala ro'yxat ham doim ko'rinadi)
+  const fs = $("#fSource").value, fa = $("#fAgent").value;
+  const g = {today: new Map(), late: new Map()}, scope = S.rows.filter(r => (!fs || r.source === fs) && (!fa || agentLabel(r) === fa));
+  let any = false;
+  for (const r of scope) {
+    const ck = r.client_id || r.client, p = promOf(r.source, ck), st = promSt(p);
+    if (st) any = true;
+    if (!g[st]) continue;
+    const k = r.source + "|" + ck;
+    let x = g[st].get(k);
+    if (!x) g[st].set(k, x = {k, source: r.source, ck, client: r.client, firm: r.firm, agents: new Set(), phone: r.phone, uzs: 0, usd: 0, p});
+    x.agents.add(agentLabel(r)); if (!x.phone && r.phone) x.phone = r.phone;
+    if (r.currency === "USD") x.usd += r.debt; else x.uzs += r.debt;
+  }
   const f = $("#fProm").value;
-  if (!g.today.size && !g.late.size && !f) { bar.classList.add("hidden"); return; }
+  if (!any && !f) { bar.classList.add("hidden"); return; }
   bar.classList.remove("hidden");
-  bar.innerHTML = (g.today.size ? `<span>📅 Bugun <b>${g.today.size} ta mijoz</b> pul berishi kerak${sum(g.today) ? ` · qarzi ${sum(g.today)}` : ""}</span>`
-      : `<span>📅 Bugun pul berishga va'da qilgan mijoz yo'q</span>`) +
-    (g.late.size ? `<span class="late">· ${g.late.size} tasining va'da sanasi o'tgan</span>` : "") + `<span class="spacer"></span>` +
-    (g.today.size ? `<button class="btn sm ${f === "today" ? "primary" : ""}" data-pf="today">${f === "today" ? "✓ Bugungilar" : "Ko'rsatish"}</button>` : "") +
-    (g.late.size ? `<button class="btn sm ${f === "late" ? "primary" : ""}" data-pf="late">${f === "late" ? "✓ O'tganlar" : "Va'dasi o'tganlar"}</button>` : "") +
-    (f ? `<button class="btn sm" data-pf="">Hammasi</button>` : "");
+  const money = (u, d) => [u ? fmtUZS(u) + " so'm" : "", d ? "$" + fmtUSD(d) : ""].filter(Boolean).join(" + ") || "—";
+  const tot = m => { let u = 0, d = 0; for (const x of m.values()) { u += x.uzs; d += x.usd; } return money(u, d); };
+  const daysAgo = day => Math.round((new Date(todayStr()) - new Date(day)) / 864e5);
+  const row = x => `<div class="pr-row" data-pk="${esc(x.k)}">
+      <div class="nm"><b>${esc(x.client)}</b>${x.firm ? ` <span class="muted small">· ${esc(x.firm)}</span>` : ""}
+        ${x.p.note ? `<div class="nt">${esc(x.p.note)}</div>` : ""}</div>
+      <div class="ag muted">${esc([...x.agents].join(", "))}</div>
+      <div class="ph">${x.phone ? `<a href="tel:${esc(x.phone.replace(/[^\d+]/g, ""))}" onclick="event.stopPropagation()">${esc(x.phone)}</a>` : ""}</div>
+      <div class="amt">${money(x.uzs, x.usd)}${promSt(x.p) === "late"
+        ? `<div class="small" style="color:var(--critical-text);font-weight:500">Va'da: ${fmtDate(x.p.day)} · ${daysAgo(x.p.day)} kun o'tdi</div>` : ""}</div>
+      <div class="go"><button class="btn sm">Ochish</button></div></div>`;
+  const byDebt = m => [...m.values()].sort((a, b) => (b.uzs - a.uzs) || (b.usd - a.usd));
+  const today = byDebt(g.today), late = byDebt(g.late).sort((a, b) => a.p.day < b.p.day ? -1 : a.p.day > b.p.day ? 1 : 0);
+  const LATE_MAX = 5;
+  bar.innerHTML = `<div class="card-h"><h2>📅 Bugun keladigan pullar</h2><span class="muted small">${fmtDate(todayStr())}</span>
+      <div class="spacer"></div>
+      ${today.length ? `<span class="pr-tot"><b>${today.length} ta mijoz</b> · ${tot(g.today)}</span>` : ""}
+      ${today.length ? `<button class="btn sm ${f === "today" ? "primary" : ""}" data-pf="${f === "today" ? "" : "today"}">${f === "today" ? "✓ Faqat bugungilar" : "Jadvalda ko'rsatish"}</button>` : ""}
+    </div>
+    <div class="card-b">
+      ${today.length ? `<div class="pr-list">${today.map(row).join("")}</div>`
+        : `<div class="muted pr-empty">Bugun pul berishga va'da qilgan mijoz yo'q.</div>`}
+      ${late.length ? `<div class="pr-sec"><span>⚠️ <b>Va'da berib to'lamaganlar — ${late.length} ta mijoz</b> · qarzi ${tot(g.late)}</span>
+          <div class="spacer"></div>
+          <button class="btn sm ${f === "late" ? "primary" : ""}" data-pf="${f === "late" ? "" : "late"}">${f === "late" ? "✓ Faqat to'lamaganlar" : "Jadvalda ko'rsatish"}</button></div>
+        <div class="pr-list">${late.slice(0, LATE_MAX).map(row).join("")}</div>
+        ${late.length > LATE_MAX ? `<div class="muted small" style="padding-top:8px">Yana ${late.length - LATE_MAX} ta — "Jadvalda ko'rsatish" bosing.</div>` : ""}` : ""}
+    </div>`;
   $$("#promBar [data-pf]").forEach(b => b.onclick = () => { $("#fProm").value = b.dataset.pf; S.shown = 100; renderDash();
     if (b.dataset.pf) $("#tbl").closest(".card").scrollIntoView({behavior: "smooth", block: "start"}); });
+  // mijozga bosilsa — jadvalda shu mijoz ochiladi
+  $$("#promBar .pr-row").forEach(el => el.onclick = () => {
+    const [src, ...rest] = el.dataset.pk.split("|"), ck = rest.join("|"), st = promSt(promOf(src, ck));
+    $("#fProm").value = st; S.shown = 100; renderDash();
+    const cs = S.clients.filter(c => c.source === src && c.ck === ck);
+    cs.forEach(c => S.open.add(c.key)); renderTable();
+    const vis = cs[0] && [...document.querySelectorAll("#tbl tr.cl, #cards .mcard")].find(e => e.dataset.k === cs[0].key && e.offsetParent);
+    (vis || $("#tbl").closest(".card")).scrollIntoView({behavior: "smooth", block: "center"});
+  });
 }
 
 /* ================= Kredit limiti ================= */
