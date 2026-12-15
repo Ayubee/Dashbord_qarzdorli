@@ -1257,7 +1257,7 @@ function promBox(c) {
     <button class="btn sm" data-prom="${esc(c.key)}">📅 Pul beradigan sanani belgilash</button></div>`;
   const lbl = st === "today" ? '<span class="badge warn">Bugun</span>' : st === "late" ? '<span class="badge crit">Sana o\'tdi</span>' : "";
   return `<div class="prombox"><span>📅 Pul beradigan sana: <b>${fmtDate(p.day)}</b></span>${lbl}
-    <span class="who">${esc(p.by)}${p.at ? ", " + fmtDate(p.at) : ""}</span>
+    <span class="who">Qo'ydi: ${esc(p.by || "—")}${p.at ? ", " + fmtDate(p.at) + " " + p.at.slice(11, 16) : ""}</span>
     <button class="btn sm" data-prom="${esc(c.key)}">O'zgartirish</button>
     ${p.note ? `<div class="pn">${esc(p.note)}</div>` : ""}</div>`;
 }
@@ -1307,10 +1307,8 @@ function renderPromBar() {
   // manba / agent filtri hisobga olinadi, va'da filtri esa yo'q (ikkala ro'yxat ham doim ko'rinadi)
   const fs = $("#fSource").value, fa = $("#fAgent").value;
   const g = {today: new Map(), late: new Map()}, scope = S.rows.filter(r => (!fs || r.source === fs) && (!fa || agentLabel(r) === fa));
-  let any = false;
   for (const r of scope) {
     const ck = r.client_id || r.client, p = promOf(r.source, ck), st = promSt(p);
-    if (st) any = true;
     if (!g[st]) continue;
     const k = r.source + "|" + ck;
     let x = g[st].get(k);
@@ -1319,7 +1317,8 @@ function renderPromBar() {
     if (r.currency === "USD") x.usd += r.debt; else x.uzs += r.debt;
   }
   const f = $("#fProm").value;
-  if (!any && !f) { bar.classList.add("hidden"); return; }
+  // admin hech kimga va'da qo'ymagan bo'lsa — blok umuman ko'rinmaydi (manba/agent filtrida bo'sh bo'lsa esa "yo'q" yozuvi chiqadi)
+  if (!Object.keys(S.promises || {}).length && !f) { bar.classList.add("hidden"); return; }
   bar.classList.remove("hidden");
   const money = (u, d) => [u ? fmtUZS(u) + " so'm" : "", d ? "$" + fmtUSD(d) : ""].filter(Boolean).join(" + ") || "—";
   const tot = m => { let u = 0, d = 0; for (const x of m.values()) { u += x.uzs; d += x.usd; } return money(u, d); };
