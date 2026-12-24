@@ -51,6 +51,9 @@ html, body { margin: 0; background: var(--bg); color: var(--text-primary);
 button, input, select, textarea { font: inherit; color: inherit; }
 svg { flex: none; }
 .hidden { display: none !important; }
+/* faqat adminga ko'rinadigan bloklar (startApp .no-adm qo'yadi) */
+.no-adm .adm-only { display: none !important; }
+.no-adm .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 .muted { color: var(--text-secondary); }
 .small { font-size: 12px; }
@@ -542,9 +545,9 @@ body { overflow-x: clip; }
   <main id="dashView">
     <div class="card filters-card"><div class="card-b filters">
       <input class="inp search" id="q" placeholder="Mijoz, firma, telefon yoki hudud bo'yicha qidirish…" type="search">
-      <select class="inp" id="fSource"><option value="">Barcha manbalar</option></select>
-      <select class="inp" id="fAgent"><option value="">Barcha agentlar</option></select>
-      <select class="inp" id="fAge" aria-label="Qarz yoshi">
+      <select class="inp adm-only" id="fSource"><option value="">Barcha manbalar</option></select>
+      <select class="inp adm-only" id="fAgent"><option value="">Barcha agentlar</option></select>
+      <select class="inp adm-only" id="fAge" aria-label="Qarz yoshi">
         <option value="">Barcha muddatlar</option>
         <option value="od">Muddati o'tganlar (hammasi)</option>
         <option value="b1">1–15 kun o'tgan</option>
@@ -557,7 +560,7 @@ body { overflow-x: clip; }
         <option value="unk">Muddati noma'lum</option>
         <option value="pend">To'lov kutilmoqda</option>
       </select>
-      <select class="inp" id="fLim" aria-label="Kredit limiti">
+      <select class="inp adm-only" id="fLim" aria-label="Kredit limiti">
         <option value="">Barcha limitlar</option>
         <option value="over">Limitdan oshganlar</option>
         <option value="cash">Faqat naqd (limit 0)</option>
@@ -570,10 +573,10 @@ body { overflow-x: clip; }
         <option value="soon">Keyingi kunlarga va'da berganlar</option>
         <option value="any">Va'da berganlar (hammasi)</option>
       </select>
-      <div class="seg" id="chartCur" role="group" aria-label="Grafiklar valyutasi"><button data-c="UZS" class="on">So'm</button><button data-c="USD">Dollar</button></div>
-      <button class="btn sm" id="resetBtn">Tozalash</button>
-      <div class="spacer"></div>
-      <button class="btn sm" id="csvBtn">Excel (CSV)</button>
+      <div class="seg adm-only" id="chartCur" role="group" aria-label="Grafiklar valyutasi"><button data-c="UZS" class="on">So'm</button><button data-c="USD">Dollar</button></div>
+      <button class="btn sm adm-only" id="resetBtn">Tozalash</button>
+      <div class="spacer adm-only"></div>
+      <button class="btn sm adm-only" id="csvBtn">Excel (CSV)</button>
     </div></div>
 
     <div id="scopeEmpty" class="card hidden"><div class="empty">
@@ -582,9 +585,9 @@ body { overflow-x: clip; }
 
     <div class="card promcard hidden" id="promBar"></div>
     <div class="kpis" id="kpis"></div>
-    <div class="status-row" id="statusRow"></div>
+    <div class="status-row adm-only" id="statusRow"></div>
 
-    <div class="viz-row">
+    <div class="viz-row adm-only">
       <div class="card" id="ageCard">
         <div class="card-h"><h2>Qarz yoshi</h2><span class="muted small" id="ageSub"></span></div>
         <div class="card-b"><div class="bars" id="ageBars"></div></div>
@@ -809,7 +812,12 @@ function startApp(user) {
   $("#pageDate").textContent = `${d.getDate()}-${MON[d.getMonth()]}, ${d.getFullYear()}`;
   const isAdmin = user.role === "admin";
   $("#adminTabBtn").classList.toggle("hidden", !isAdmin);
-  $("#fProm").classList.toggle("hidden", !isAdmin); if (!isAdmin) $("#fProm").value = "";
+  $("#fProm").classList.toggle("hidden", !isAdmin);
+  $("#appView").classList.toggle("no-adm", !isAdmin);
+  if (!isAdmin) {   // filtrlar ko'rinmaydi — oldingi (admin) tanlovi yashirincha ta'sir qilib qolmasin
+    ["#fSource", "#fAgent", "#fAge", "#fLim", "#fProm"].forEach(id => $(id).value = "");
+    S.chartCur = "UZS"; $$("#chartCur button").forEach(b => b.classList.toggle("on", b.dataset.c === "UZS"));
+  }
   $("#chartTitle").textContent = user.role !== "agent" ? "Agentlar bo'yicha qarz" : "Manbalar bo'yicha qarz";
   setTab("dash"); loadDebts();
 }
@@ -1003,10 +1011,10 @@ function renderKpis(rows) {
   const U = '<span class="unit"> so\'m</span>';
   $("#kpis").innerHTML =
     tile("Jami qarz, so'm", KI.wallet, fmtUZS(uzs), rows.filter(r => r.currency !== "USD").length + " ta yozuv") +
-    tile("Jami qarz, dollar", KI.dollar, "$" + fmtUSD(usd), rows.filter(r => r.currency === "USD").length + " ta yozuv") +
+    tile("Jami qarz, dollar", KI.dollar, "$" + fmtUSD(usd), rows.filter(r => r.currency === "USD").length + " ta yozuv") + (!isAdm() ? "" :
     tile("Qarzdor mijozlar", KI.users, S.clients.length.toLocaleString("ru-RU"), new Set(rows.map(r => agentLabel(r))).size + " ta agent") +
     tile("Kutilayotgan to'lovlar", KI.wait, fmtUZS(pU) + U, (pD ? "$" + fmtUSD(pD) + " · " : "") + pN + " ta mijoz" + (pN || pOn ? (pOn ? " · ✓ tanlangan" : " · bosing") : ""),
-      (pN || pOn ? "clk" : "") + (pOn ? " on" : ""));
+      (pN || pOn ? "clk" : "") + (pOn ? " on" : "")));
   const pt = $("#kpis .kpi.clk");
   if (pt) { pt.tabIndex = 0; pt.setAttribute("role", "button"); pt.setAttribute("aria-pressed", pOn);
     pt.onclick = () => setStatus("pend"); pt.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setStatus("pend"); } }; }
@@ -1081,6 +1089,7 @@ function renderAge(rows) {
 
 /* ---------- Qarz dinamikasi: jami va muddati o'tgan qarz, kunlar bo'yicha ---------- */
 async function loadHistory() {
+  if (!isAdm()) return;   // grafik faqat adminda
   const qs = new URLSearchParams({cur: S.chartCur, source: $("#fSource").value, agent: $("#fAgent").value}).toString();
   if (S.histKey === qs) return;
   S.histKey = qs;
