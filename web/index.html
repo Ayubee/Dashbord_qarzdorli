@@ -231,10 +231,42 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .tbl tr.open td { background: var(--accent-soft); }
 .tbl td.cname b { font-weight: 600; }
 .tbl td.cname .muted { font-size: 12px; }
-.tbl tr.sub td { background: var(--surface-2); padding: 0; }
+.tbl tr.sub > td { background: var(--surface-2); padding: 0; }
+/* buyurtmalar (ochilgan mijoz ichida) — .tbl qoidalari ichki jadvalga ham tushadi, shuning uchun to'liq yozilgan */
+.ordbox { margin: 0 12px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1); overflow: hidden; }
 .orders { width: 100%; border-collapse: collapse; font-size: 13px; }
-.orders th, .orders td { padding: 7px 12px; border-bottom: 1px solid var(--border); }
-.orders th { font-size: 11px; color: var(--text-muted); font-weight: 600; text-align: left; text-transform: uppercase; letter-spacing: .03em; }
+.orders th, .orders td, .orders th:first-child, .orders td:first-child, .orders th:last-child, .orders td:last-child {
+  padding: 11px 16px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.orders th.num, .orders td.num { text-align: right; }
+.orders th { font-size: 11px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em;
+  background: var(--surface-1); position: static; cursor: default; white-space: nowrap; }
+.orders > tbody > tr:last-child > td { border-bottom: 0; }
+.orders tr.ord.can { cursor: pointer; }
+.orders tr.ord.can:hover td, .orders tr.ord.on td { background: var(--surface-2); }
+.ocode { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; font: inherit; font-weight: 600;
+  color: var(--accent-strong); cursor: pointer; }
+.ocode svg { width: 12px; height: 12px; flex: none; transition: transform .15s; }
+.ocode[aria-expanded="true"] svg { transform: rotate(90deg); }
+/* buyurtma ichidagi tovarlar */
+.orders tr.oit > td { padding: 0; background: var(--surface-2); }
+.oitems { padding: 6px 16px 14px 34px; font-size: 13px; }
+.oit-g { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .03em; padding: 12px 0 2px; }
+.oit-r { display: grid; grid-template-columns: minmax(0, 1fr) 110px 90px 130px; gap: 2px 16px; align-items: baseline;
+  padding: 7px 0; border-bottom: 1px solid var(--border); }
+.oit-r > span:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.oit-r .nm { overflow-wrap: anywhere; }
+.oit-r.h { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .03em; }
+.oit-r.t { border-bottom: 0; font-weight: 650; }
+.oit-r .ret { color: var(--critical-text); font-size: 12px; }
+.oit-msg { padding: 12px 0 4px; color: var(--text-secondary); }
+.oit-msg.err { color: var(--critical-text); }
+.mc-orders .ocode { padding: 6px 8px 6px 0; margin: -6px 0; }
+.mc-orders .oitems { grid-column: 1 / -1; padding: 4px 0 6px 10px; border-left: 2px solid var(--border-strong); margin-top: 6px; }
+.mc-orders .oit-r { grid-template-columns: minmax(0, 1fr) auto; }
+.mc-orders .oit-r.h, .mc-orders .oit-r .pr { display: none; }
+.mc-orders .oit-r .nm { grid-row: 1; grid-column: 1; } .mc-orders .oit-r .qt { grid-row: 2; grid-column: 1; text-align: left; color: var(--text-secondary); font-size: 12px; }
+.mc-orders .oit-r .sm { grid-row: 1; grid-column: 2; }
+.oit-r .qt .xp { display: none; } .mc-orders .oit-r .qt .xp { display: inline; }
 .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
 .badge.crit { background: var(--critical-soft); color: var(--critical-text); }
 .badge.warn { background: var(--warning-soft); color: var(--warn-text); }
@@ -634,7 +666,7 @@ body { overflow-x: clip; }
             <th data-k="uzs" class="num">Qarz, so'm</th>
             <th data-k="usd" class="num usdCol">Qarz, $</th>
             <th data-k="overdue">Muddat</th>
-            <th data-k="limit" class="hide-m" title="Mijoz qarzi kredit limitining qancha qismi">Limit</th>
+            <th data-k="limit" class="hide-m adm-only" title="Mijoz qarzi kredit limitining qancha qismi">Limit</th>
           </tr></thead>
           <tbody></tbody>
         </table></div>
@@ -774,7 +806,7 @@ async function api(path, body) {
 
 const S = { user: null, rows: [], sources: [], clients: [], sort: {k: "uzs", dir: -1}, shown: 100, open: new Set(),
   chartCur: "UZS", adminTab: "users", users: [], agents: [], cities: [], pending: {}, payments: [], payFlt: "pending", waitDays: 3,
-  disc: {}, hist: null, histKey: null, histSince: "", histDays: 90, limits: {}, limSt: new Map(), limWarn: 90, promises: {} };
+  disc: {}, hist: null, histKey: null, histSince: "", histDays: 90, limits: {}, limSt: new Map(), limWarn: 90, promises: {}, ordOpen: new Set(), ordData: new Map() };
 const ROLE_NAME = {admin: "Admin", agent: "Agent", courier: "Dostavshik"};
 
 /* ================= Kirish ================= */
@@ -814,8 +846,10 @@ function startApp(user) {
   $("#adminTabBtn").classList.toggle("hidden", !isAdmin);
   $("#fProm").classList.toggle("hidden", !isAdmin);
   $("#appView").classList.toggle("no-adm", !isAdmin);
+  S.ordOpen.clear(); S.ordData.clear();
   if (!isAdmin) {   // filtrlar ko'rinmaydi — oldingi (admin) tanlovi yashirincha ta'sir qilib qolmasin
     ["#fSource", "#fAgent", "#fAge", "#fLim", "#fProm"].forEach(id => $(id).value = "");
+    if (S.sort.k === "limit") S.sort = {k: "uzs", dir: -1};
     S.chartCur = "UZS"; $$("#chartCur button").forEach(b => b.classList.toggle("on", b.dataset.c === "UZS"));
   }
   $("#chartTitle").textContent = user.role !== "agent" ? "Agentlar bo'yicha qarz" : "Manbalar bo'yicha qarz";
@@ -1219,7 +1253,7 @@ function renderTable() {
       <td class="num">${c.uzs ? fmtUZS(c.uzs) : '<span class="muted">—</span>'}${c.pUZS ? `<span class="pend">⏳ ${fmtUZS(c.pUZS)}</span>` : ""}</td>
       <td class="num ${hasUSD ? "" : "hidden"}">${c.usd ? fmtUSD(c.usd) : '<span class="muted">—</span>'}${c.pUSD ? `<span class="pend">⏳ ${fmtUSD(c.pUSD)}</span>` : ""}</td>
       <td>${overdueBadge(c.overdue, c.unk)}</td>
-      <td class="hide-m">${limCell(c)}</td></tr>`;
+      <td class="hide-m adm-only">${limCell(c)}</td></tr>`;
     if (open) h += `<tr class="sub"><td colspan="10">${payBar(c)}${promBox(c)}${limitBox(c)}${ordersTable(c)}</td></tr>`;
     return h;
   }).join("");
@@ -1245,6 +1279,10 @@ function renderTable() {
   $$("[data-pay]").forEach(b => b.onclick = e => { e.stopPropagation(); payForm(S.clients.find(x => x.key === b.dataset.pay)); });
   $$("[data-lim]").forEach(b => b.onclick = e => { e.stopPropagation(); limitForm(S.clients.find(x => x.key === b.dataset.lim)); });
   $$(".limbox").forEach(el => el.onclick = e => e.stopPropagation());
+  $$("[data-ord]").forEach(tr => tr.onclick = e => { e.stopPropagation(); toggleOrder(tr.dataset.ord); });
+  $$("[data-ordb]").forEach(b => b.onclick = e => { e.stopPropagation(); toggleOrder(b.dataset.ordb); });
+  $$("[data-ordr]").forEach(b => b.onclick = e => { e.stopPropagation(); loadOrder(b.dataset.ordr); renderTable(); });
+  $$(".oitems").forEach(el => el.onclick = e => e.stopPropagation());
   $$("[data-prom]").forEach(b => b.onclick = e => { e.stopPropagation(); promiseForm(S.clients.find(x => x.key === b.dataset.prom)); });
   $$(".prombox").forEach(el => el.onclick = e => e.stopPropagation());
 }
@@ -1538,8 +1576,8 @@ function ordersMobile(c) {
   if (!c.orders.some(o => o.order_no || o.date)) return '<div class="muted small" style="padding-top:8px">Mijoz balansi bo\'yicha (buyurtmalarga bo\'linmagan).</div>';
   return c.orders.slice().sort((a, b) => (a.date || "").localeCompare(b.date || "")).map(o => {
     const f = o.currency === "USD" ? v => "$" + fmtUSD(v) : v => fmtUZS(v) + " so'm";
-    return `<div class="mo"><div>${esc(o.order_no)} · ${fmtDate(o.date)}</div><div class="num"><b>${f(o.debt)}</b></div>
-      <div class="muted small">Muddat: ${fmtDate(o.due) || "—"}${o.paid ? " · to'langan " + f(o.paid) : ""}</div><div>${overdueBadge(o.day_exp, o.age_unknown)}</div></div>`;
+    return `<div class="mo"><div>${ordCode(o)} · ${fmtDate(o.date)}</div><div class="num"><b>${f(o.debt)}</b></div>
+      <div class="muted small">Muddat: ${fmtDate(o.due) || "—"}${o.paid ? " · to'langan " + f(o.paid) : ""}</div><div>${overdueBadge(o.day_exp, o.age_unknown)}</div>${ordItems(o)}</div>`;
   }).join("");
 }
 $("#mSort").onchange = () => { const [k, d] = $("#mSort").value.split("|"); S.sort = {k, dir: +d}; renderTable(); };
@@ -1547,12 +1585,49 @@ function ordersTable(c) {
   const hasOrders = c.orders.some(o => o.order_no || o.date);
   if (!hasOrders) return `<div style="padding:8px 12px" class="muted small">Mijoz balansi bo'yicha (buyurtmalarga bo'linmagan).${c.phone ? " Tel: " + esc(c.phone) : ""}</div>`;
   const os = c.orders.slice().sort((a, b) => (a.date || "").localeCompare(b.date || ""));
-  return `<table class="orders"><thead><tr><th>Buyurtma</th><th>Sana</th><th>To'lov muddati</th><th class="num">Summa</th>
+  return `<div class="ordbox"><table class="orders"><thead><tr><th>Buyurtma</th><th>Sana</th><th>To'lov muddati</th><th class="num">Summa</th>
     <th class="num">To'langan</th><th class="num">Qarz</th><th>Valyuta</th><th>Holat</th></tr></thead><tbody>` +
     os.map(o => { const f = o.currency === "USD" ? fmtUSD : fmtUZS;
-      return `<tr><td>${esc(o.order_no)}</td><td>${fmtDate(o.date)}</td><td>${fmtDate(o.due)}</td><td class="num">${f(o.total)}</td>
-      <td class="num">${f(o.paid)}</td><td class="num"><b>${f(o.debt)}</b></td><td>${o.currency === "USD" ? "$" : "so'm"}</td><td>${overdueBadge(o.day_exp, o.age_unknown)}</td></tr>`; }).join("") +
-    `</tbody></table>`;
+      const can = ordCan(o), on = can && S.ordOpen.has(ordKey(o));
+      return `<tr class="ord ${can ? "can" : ""} ${on ? "on" : ""}" ${can ? `data-ord="${esc(ordKey(o))}"` : ""}><td>${ordCode(o)}</td><td>${fmtDate(o.date)}</td><td>${fmtDate(o.due)}</td><td class="num">${f(o.total)}</td>
+      <td class="num">${f(o.paid)}</td><td class="num"><b>${f(o.debt)}</b></td><td>${o.currency === "USD" ? "$" : "so'm"}</td><td>${overdueBadge(o.day_exp, o.age_unknown)}</td></tr>` +
+      (on ? `<tr class="oit"><td colspan="8">${ordItems(o)}</td></tr>` : ""); }).join("") +
+    `</tbody></table></div>`;
+}
+// Buyurtma kodi bosilsa — ichida qanday yuk chiqqani (faqat SalesDoc; kodi yo'q qatorlar bosilmaydi)
+const ordKey = o => o.source + "|" + o.order_no;
+const ordCan = o => /^[A-Za-z0-9]+_\d+$/.test(o.order_no || "") && (S.sources.find(x => x.key === o.source) || {}).kind === "salesdoc";
+const ordCode = o => !ordCan(o) ? esc(o.order_no) : `<button type="button" class="ocode" data-ordb="${esc(ordKey(o))}" aria-expanded="${S.ordOpen.has(ordKey(o))}"
+  title="Qanday yuk chiqqanini ko'rish"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>${esc(o.order_no)}</button>`;
+function ordItems(o) {
+  if (!ordCan(o) || !S.ordOpen.has(ordKey(o))) return "";
+  const d = S.ordData.get(ordKey(o));
+  if (!d) return `<div class="oitems"><div class="oit-msg">Yuklanmoqda…</div></div>`;
+  if (d.error) return `<div class="oitems"><div class="oit-msg err">${esc(d.error)} <button type="button" class="btn sm" data-ordr="${esc(ordKey(o))}">Qayta urinish</button></div></div>`;
+  const usd = d.currency === "USD", n = v => (v || 0).toLocaleString("ru-RU", {maximumFractionDigits: 2});
+  const price = v => usd ? "$" + (v || 0).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 4}) : fmtUZS(v);
+  const sum = v => usd ? "$" + fmtUSD(v) : fmtUZS(v);
+  const all = d.groups.flatMap(g => g.items), many = d.groups.length > 1;
+  return `<div class="oitems"><div class="oit-r h"><span class="nm">Tovar</span><span class="pr">Narxi</span><span class="qt">Soni</span><span class="sm">Summa</span></div>` +
+    d.groups.map(g => (many && g.name ? `<div class="oit-g">${esc(g.name)}</div>` : "") + g.items.map(i =>
+      `<div class="oit-r"><span class="nm">${esc(i.name)}${i.returned ? ` <span class="ret">· ${n(i.returned)} ta qaytgan</span>` : ""}</span>
+        <span class="pr">${price(i.price)}</span><span class="qt">${n(i.qty)}<span class="xp"> × ${price(i.price)}</span></span><span class="sm">${sum(i.sum)}</span></div>`).join("")).join("") +
+    `<div class="oit-r t"><span class="nm">Jami: ${all.length} xil tovar</span><span class="pr"></span><span class="qt">${n(all.reduce((a, i) => a + i.qty, 0))}</span>
+      <span class="sm">${sum(all.reduce((a, i) => a + i.sum, 0))}</span></div></div>`;
+}
+async function loadOrder(k) {
+  const i = k.indexOf("|");
+  S.ordData.delete(k);
+  let d;
+  try { d = await api("/api/order?" + new URLSearchParams({source: k.slice(0, i), order: k.slice(i + 1)})); }
+  catch (e) { d = {error: e.message}; }
+  S.ordData.set(k, d);
+  if (S.ordOpen.has(k)) renderTable();
+}
+function toggleOrder(k) {
+  if (S.ordOpen.has(k)) S.ordOpen.delete(k);
+  else { S.ordOpen.add(k); const d = S.ordData.get(k); if (!d || d.error) loadOrder(k); }
+  renderTable();
 }
 $$("#tbl th").forEach(th => th.onclick = () => { if (th.classList.contains("nosort")) return; const k = th.dataset.k;
   S.sort = S.sort.k === k ? {k, dir: -S.sort.dir} : {k, dir: ["client", "agent", "source", "city"].includes(k) ? 1 : -1}; renderTable(); });

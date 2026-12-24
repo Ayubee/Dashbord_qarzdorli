@@ -30,7 +30,7 @@ import threading
 import time
 import traceback
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlencode, urlparse, parse_qs
+from urllib.parse import urlencode, urlparse, parse_qs, quote
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 # Railway Volume ulangan bo'lsa — baza aynan o'sha diskda saqlanadi (mount path qanday bo'lmasin)
@@ -390,6 +390,98 @@ def _sd_get_json(src, path):
         s["cookies"] = None  # sessiya eskirgan — qayta kiramiz
     raise SourceError(f"SalesDoc qarzdorlik ma'lumotini bermadi (HTTP {st})"
                       + (" — bu foydalanuvchida 'Долги по заказам' sahifasiga ruxsat yo'q." if st == 403 else "."))
+
+
+def _sd_get_page(src, path):
+    """SalesDoc sahifasi (HTML). Sinxronlash bilan bitta sessiyadan foydalanadi; eskirgan bo'lsa qayta kiradi."""
+    sig = (src["host"], src["username"], src["password"])
+    with SD_LOCK:
+        s = SD_SESS.get(src["key"])
+        if not s or s["sig"] != sig:
+            s = SD_SESS[src["key"]] = {"cookies": None, "sig": sig}
+    st = 0
+    for _ in range(2):
+        ck = s["cookies"]
+        if not ck:
+            ck = s["cookies"] = _sd_login(src["host"], src["username"], src["password"])
+        st, _, _, page = http_req(src["host"], "GET", path, headers={"Accept": "text/html,*/*"}, cookies=ck, timeout=40)
+        if st == 200 and "LoginForm[username]" not in page:
+            return page
+        if st in (403, 404):
+            break
+        if s["cookies"] is ck:
+            s["cookies"] = None   # sessiya eskirgan (login sahifasiga yo'naltirdi)
+    raise SourceError("SalesDoc bu buyurtmani topmadi." if st == 404 else
+                      "SalesDoc foydalanuvchisida buyurtmalarni ko'rish ruxsati yo'q." if st == 403 else
+                      f"SalesDoc buyurtma tarkibini bermadi (HTTP {st}).")
+
+
+def parse_sd_order(page):
+    """SalesDoc buyurtma sahifasi: 1-jadval — kategoriyalar yig'indisi, keyin har kategoriyaga bitta tovarlar jadvali
+    (Ассортимент | Цена | Блок | Количество | Возврат | Объем | Сумма …)."""
+    def cells(tr):
+        out = []
+        for c in re.findall(r"<t[hd](?:\s[^>]*)?>.*?</t[hd]>", tr, re.S):
+            v = next((m.group(1) for i in re.findall(r"<input[^>]*>", c) if 'type="hidden"' not in i
+                      for m in [re.search(r'value="([^"]*)"', i)] if m), None)
+            out.append(re.sub(r"\s+", " ", html.unescape(v if v is not None else re.sub(r"<[^>]+>", " ", c))).strip())
+        return out
+
+    cats, groups = [], []
+    for t in re.findall(r"<table.*?</table>", re.sub(r"<!--.*?-->", "", page, flags=re.S), re.S):
+        rows = [cells(tr) for tr in re.findall(r"<tr.*?</tr>", t, re.S)]
+        head = [h.lower() for h in rows[0]] if rows else []
+        if head[:1] == ["категория"]:
+            cats = [r[0] for r in rows[1:] if r and not r[0].lower().startswith("итог")]
+            continue
+        ix = {k: head.index(k) for k in ("ассортимент", "цена", "блок", "количество", "возврат", "сумма") if k in head}
+        if not {"ассортимент", "количество", "сумма"} <= set(ix):
+            continue
+        items = []
+        for r in rows[1:]:
+            if len(r) <= max(ix.values()) or not r[0].isdigit():   # "Итого" qatori
+                continue
+            g = lambda k: num(r[ix[k]]) if k in ix else 0.0
+            items.append({"name": r[ix["ассортимент"]], "price": g("цена"), "blocks": g("блок"),
+                          "qty": g("количество"), "returned": g("возврат"), "sum": g("сумма")})
+        groups.append(items)
+    named = len(cats) == len(groups)
+    return [{"name": cats[i] if named else "", "items": it} for i, it in enumerate(groups) if it]
+
+
+ORDER_CACHE = {}        # (manba, buyurtma) -> (vaqt, natija)
+ORDER_CACHE_TTL = 600
+
+
+def order_items(u, qs):
+    """Buyurtmada qanday yuk chiqqani. Faqat foydalanuvchi o'zi ko'radigan qarzlardagi buyurtma ochiladi."""
+    key, no = qs.get("source", [""])[0], qs.get("order", [""])[0]
+    rows = db.q("SELECT * FROM debts WHERE source=? AND order_no=?", (key, no)) if no else []
+    scope = user_scope(u)
+    r = next((x for x in rows if in_scope(scope, x)), None)
+    if not r or not re.fullmatch(r"[A-Za-z0-9]+_\d+", no):
+        return 404, {"error": "Buyurtma topilmadi"}
+    hit = ORDER_CACHE.get((key, no))
+    if hit and time.time() - hit[0] < ORDER_CACHE_TTL:
+        return 200, hit[1]
+    src = db.one("SELECT * FROM sources WHERE key=?", (key,))
+    if not src or src["kind"] != "salesdoc":
+        return 400, {"error": "Bu manbada buyurtma tarkibi yo'q"}
+    src = dict(src)
+    src["password"] = unseal(src["password"]) or ""
+    if not src["username"] or not src["password"]:
+        return 400, {"error": "Manba login/paroli kiritilmagan"}
+    try:
+        groups = parse_sd_order(_sd_get_page(src, "/orders/orders/view/id/" + quote(no, safe="")))
+    except SourceError as e:
+        return 502, {"error": str(e)}
+    if not groups:
+        return 502, {"error": "Buyurtma tarkibi o'qilmadi (SalesDoc sahifasi bo'sh yoki o'zgargan)"}
+    res = {"order": no, "currency": r["currency"], "groups": groups}
+    if len(ORDER_CACHE) > 500:
+        ORDER_CACHE.clear()
+    ORDER_CACHE[(key, no)] = (time.time(), res)
+    return 200, res
 
 
 def fetch_salesdoc(src):
@@ -2479,7 +2571,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == "/api/ping":
                 return self._send(200, {"ok": True})
             if path == "/api/debts":
-                return self._send(200, api_debts(u, qs))
+                d = api_debts(u, qs)
+                if u["role"] != "admin":   # saytda limit faqat adminga; Telegram bot api_debts'dan to'liq oladi
+                    d["limits"] = {}
+                return self._send(200, d)
+            if path == "/api/order":
+                return self._send(*order_items(u, qs))
             if path == "/api/payments":
                 return self._send(200, payments_list(u, qs))
             if path == "/api/history":
