@@ -243,6 +243,30 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .orders > tbody > tr:last-child > td { border-bottom: 0; }
 .orders tr.ord.can { cursor: pointer; }
 .orders tr.ord.can:hover td, .orders tr.ord.on td { background: var(--surface-2); }
+/* akt sverka (faqat admin) */
+.ctabs { padding: 0 12px 10px; }
+.mc-orders .ctabs { padding: 4px 0 8px; }
+.revbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.revbar .spacer { flex: 1; }
+.revbar .inp { width: auto; height: 32px; padding-top: 0; padding-bottom: 0; }
+.rev-d { display: inline-flex; align-items: center; gap: 4px; }
+.rev-h { display: flex; flex-wrap: wrap; gap: 8px 28px; padding: 14px 16px; font-size: 13px; border-bottom: 1px solid var(--border); }
+.rev-h div span { display: block; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .03em; font-weight: 600; margin-bottom: 2px; }
+.rev-h b { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rev-h .owe b { color: var(--critical-text); } .rev-h .adv b { color: var(--good-text); }
+.rev-sc { max-height: 560px; overflow: auto; }
+.rev-sc .orders th { position: sticky; top: 0; z-index: 1; }
+.rev-sc .orders tr.sum td { font-weight: 650; background: var(--surface-2); }
+.rev-sc .nt { color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.rev-more { padding: 10px 16px; font-size: 12px; color: var(--text-secondary); border-bottom: 1px solid var(--border); }
+.revbox + .revbox, .rev-cur + .rev-cur { border-top: 8px solid var(--surface-2); }
+.rev-m { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 9px 12px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.rev-m .muted { font-size: 12px; } .rev-m .num.good { color: var(--good-text); }
+.mc-orders .ordbox { margin: 0 0 8px; }
+.mc-orders .revbar, .mc-orders .rev-h { padding-left: 12px; padding-right: 12px; }
+.mc-orders .revbar .seg { display: flex; width: 100%; overflow-x: auto; }
+.mc-orders .revbar .seg button { flex: 1 0 auto; padding: 0 6px; font-size: 12px; white-space: nowrap; }
+.mc-orders .rev-h { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
 .ocode { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; font: inherit; font-weight: 600;
   color: var(--accent-strong); cursor: pointer; }
 .ocode svg { width: 12px; height: 12px; flex: none; transition: transform .15s; }
@@ -806,7 +830,7 @@ async function api(path, body) {
 
 const S = { user: null, rows: [], sources: [], clients: [], sort: {k: "uzs", dir: -1}, shown: 100, open: new Set(),
   chartCur: "UZS", adminTab: "users", users: [], agents: [], cities: [], pending: {}, payments: [], payFlt: "pending", waitDays: 3,
-  disc: {}, hist: null, histKey: null, histSince: "", histDays: 90, limits: {}, limSt: new Map(), limWarn: 90, promises: {}, ordOpen: new Set(), ordData: new Map() };
+  disc: {}, hist: null, histKey: null, histSince: "", histDays: 90, limits: {}, limSt: new Map(), limWarn: 90, promises: {}, ordOpen: new Set(), ordData: new Map(), rev: new Map() };
 const ROLE_NAME = {admin: "Admin", agent: "Agent", courier: "Dostavshik"};
 
 /* ================= Kirish ================= */
@@ -846,7 +870,7 @@ function startApp(user) {
   $("#adminTabBtn").classList.toggle("hidden", !isAdmin);
   $("#fProm").classList.toggle("hidden", !isAdmin);
   $("#appView").classList.toggle("no-adm", !isAdmin);
-  S.ordOpen.clear(); S.ordData.clear();
+  S.ordOpen.clear(); S.ordData.clear(); S.rev.clear();
   if (!isAdmin) {   // filtrlar ko'rinmaydi — oldingi (admin) tanlovi yashirincha ta'sir qilib qolmasin
     ["#fSource", "#fAgent", "#fAge", "#fLim", "#fProm"].forEach(id => $(id).value = "");
     if (S.sort.k === "limit") S.sort = {k: "uzs", dir: -1};
@@ -1254,7 +1278,7 @@ function renderTable() {
       <td class="num ${hasUSD ? "" : "hidden"}">${c.usd ? fmtUSD(c.usd) : '<span class="muted">—</span>'}${c.pUSD ? `<span class="pend">⏳ ${fmtUSD(c.pUSD)}</span>` : ""}</td>
       <td>${overdueBadge(c.overdue, c.unk)}</td>
       <td class="hide-m adm-only">${limCell(c)}</td></tr>`;
-    if (open) h += `<tr class="sub"><td colspan="10">${payBar(c)}${promBox(c)}${limitBox(c)}${ordersTable(c)}</td></tr>`;
+    if (open) h += `<tr class="sub"><td colspan="10">${payBar(c)}${promBox(c)}${limitBox(c)}${revTabs(c)}${revOn(c) ? revBox(c, false) : ordersTable(c)}</td></tr>`;
     return h;
   }).join("");
   // telefon uchun kartochkalar
@@ -1269,7 +1293,7 @@ function renderTable() {
       <div class="mc-meta">${meta}</div>
       <div class="mc-bot">${c.overdue == null && !c.unk ? "" : overdueBadge(c.overdue, c.unk)}${limCell(c, true)}${c.orders.length > 1 ? `<span class="muted small">${c.orders.length} ta buyurtma</span>` : ""}
         ${c.phone ? `<a class="btn sm mc-call" href="tel:${tel(c)}" onclick="event.stopPropagation()">${ICON_PHONE}${esc(c.phone)}</a>` : ""}</div>
-      ${open ? `<div class="mc-orders">${payBar(c)}${promBox(c)}${limitBox(c)}${ordersMobile(c)}</div>` : ""}</div>`;
+      ${open ? `<div class="mc-orders">${payBar(c)}${promBox(c)}${limitBox(c)}${revTabs(c)}${revOn(c) ? revBox(c, true) : ordersMobile(c)}</div>` : ""}</div>`;
   }).join("");
   $("#moreWrap").classList.toggle("hidden", list.length <= S.shown);
   $("#moreBtn").textContent = `Yana ko'rsatish (${list.length - S.shown} ta qoldi)`;
@@ -1279,6 +1303,7 @@ function renderTable() {
   $$("[data-pay]").forEach(b => b.onclick = e => { e.stopPropagation(); payForm(S.clients.find(x => x.key === b.dataset.pay)); });
   $$("[data-lim]").forEach(b => b.onclick = e => { e.stopPropagation(); limitForm(S.clients.find(x => x.key === b.dataset.lim)); });
   $$(".limbox").forEach(el => el.onclick = e => e.stopPropagation());
+  bindRev();
   $$("[data-ord]").forEach(tr => tr.onclick = e => { e.stopPropagation(); toggleOrder(tr.dataset.ord); });
   $$("[data-ordb]").forEach(b => b.onclick = e => { e.stopPropagation(); toggleOrder(b.dataset.ordb); });
   $$("[data-ordr]").forEach(b => b.onclick = e => { e.stopPropagation(); loadOrder(b.dataset.ordr); renderTable(); });
@@ -1646,13 +1671,142 @@ $("#csvBtn").onclick = () => {
     lines.push([r.client, r.firm, agentLabel(r), srcTitle(r.source), r.city, r.phone, r.order_no, fmtDate(r.date), fmtDate(r.due),
     r.currency, r.total, r.paid, r.debt, r.day_exp ?? "", ageName(ageOf(r)), l.limit ?? "", l.pct ?? (l.limit === 0 && l.used > 0 ? "naqd" : ""),
     ...(isAdm() ? (p => [p ? fmtDate(p.day) : "", p ? p.note : ""])(promOf(r.source, r.client_id || r.client)) : [])]); }
+  saveCsv("qarzdorlik_" + new Date().toISOString().slice(0, 10) + ".csv", lines);
+};
+function saveCsv(name, lines) {
   const csv = "﻿" + lines.map(l => l.map(v => { v = String(v ?? ""); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(";")).join("\r\n");
-  const name = "qarzdorlik_" + new Date().toISOString().slice(0, 10) + ".csv";
   // Android ilovada brauzerdagi kabi yuklab olish ishlamaydi — fayl ilova orqali telefonga saqlanadi
   if (window.AQApp && window.AQApp.saveFile) { window.AQApp.saveFile(name, "text/csv", csv); return; }
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv;charset=utf-8"}));
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-};
+}
+
+/* ================= Akt sverka (faqat admin; SalesDoc va Linko) ================= */
+// S.rev: "manba|mijoz" -> {on, per, from, to, data, error}. Davr: m1 — shu oy, m3 — 3 oy, y — shu yil, all — hammasi, x — tanlangan
+const revKey = c => c.source + "|" + c.ck;
+const REV_ID = {salesdoc: /^[A-Za-z0-9]+_\d+$/, linko: /^\d+$/};
+const revCan = c => { const re = REV_ID[(S.sources.find(x => x.key === c.source) || {}).kind]; return isAdm() && !!re && re.test(c.ck || ""); };
+const revOn = c => revCan(c) && !!(S.rev.get(revKey(c)) || {}).on;
+const REV_PER = [["m1", "Shu oy"], ["m3", "3 oy"], ["y", "Shu yil"], ["all", "Hammasi"], ["x", "Boshqa davr"]];
+const REV_MON = ["Yan", "Fev", "Mar", "Apr", "May", "Iyn", "Iyl", "Avg", "Sen", "Okt", "Noy", "Dek"];
+const REV_MAX = 300;
+function revFrom(per) {
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  if (per === "all") return "";
+  if (per === "y") return d.getFullYear() + "-01-01";
+  const m = new Date(d.getFullYear(), d.getMonth() - (per === "m3" ? 2 : 0), 1);
+  return m.getFullYear() + "-" + p(m.getMonth() + 1) + "-01";
+}
+const revTabs = c => !revCan(c) ? "" : `<div class="ctabs"><div class="seg" role="group" aria-label="Ko'rinish">
+  <button type="button" data-rvt="${esc(revKey(c))}" data-v="0" class="${revOn(c) ? "" : "on"}">Buyurtmalar</button>
+  <button type="button" data-rvt="${esc(revKey(c))}" data-v="1" class="${revOn(c) ? "on" : ""}">Akt sverka</button></div></div>`;
+function revDate(id, v) {   // kun / oy / yil ro'yxatlari (va'dadagi kabi — type=date ba'zi qurilmalarda ishlamaydi)
+  const [y, m, d] = v.split("-").map(Number), y0 = new Date().getFullYear(), o = (v, t, s) => `<option value="${v}"${s ? " selected" : ""}>${t}</option>`;
+  const ys = [...new Set([y, y0 - 3, y0 - 2, y0 - 1, y0])].sort();
+  return `<span class="rev-d"><select class="inp" data-rd="${id}d" aria-label="Kun">${Array.from({length: 31}, (_, i) => o(i + 1, i + 1, d === i + 1)).join("")}</select>
+    <select class="inp" data-rd="${id}m" aria-label="Oy">${REV_MON.map((t, i) => o(i + 1, t, m === i + 1)).join("")}</select>
+    <select class="inp" data-rd="${id}y" aria-label="Yil">${ys.map(t => o(t, t, y === t)).join("")}</select></span>`;
+}
+const revM = (cur, v) => { const s = cur === "USD" ? "$" + fmtUSD(Math.abs(v)) : fmtUZS(Math.abs(v)); return (v < 0 && /[1-9]/.test(s) ? "−" : "") + s; };
+const revPeriod = d => d.from ? fmtDate(d.from) + " – " + fmtDate(d.to || todayStr()) : "boshidan " + fmtDate(d.to || todayStr()) + " gacha";
+function revBox(c, mob) {
+  const k = revKey(c), x = S.rev.get(k), d = x.data;
+  let h = `<div class="ordbox revbox" data-rvb="${esc(k)}"><div class="revbar"><div class="seg" role="group" aria-label="Davr">${REV_PER.map(([v, t]) =>
+    `<button type="button" data-rvp="${v}" class="${x.per === v ? "on" : ""}">${t}</button>`).join("")}</div>`;
+  if (x.per === "x") h += `${revDate("f", x.from || revFrom("m3"))} – ${revDate("t", x.to || todayStr())}<button type="button" class="btn sm primary" data-rvgo>Ko'rsatish</button>`;
+  h += `<span class="spacer"></span>${d && d.curs.length ? `${window.AQApp ? "" : '<button type="button" class="btn sm" data-rvprint>Chop etish</button>'}<button type="button" class="btn sm" data-rvcsv>Excel (CSV)</button>` : ""}</div>`;
+  if (x.error) h += `<div class="oitems"><div class="oit-msg err">${esc(x.error)} <button type="button" class="btn sm" data-rvre>Qayta urinish</button></div></div>`;
+  else if (!d) h += `<div class="oitems"><div class="oit-msg">Yuklanmoqda…</div></div>`;
+  else if (!d.curs.length) h += `<div class="oitems"><div class="oit-msg">Bu davrda hisob-kitob yo'q.</div></div>`;
+  else h += d.curs.map(q => {
+    const M = v => revM(q.cur, v), last = q.close < -0.005;
+    const rows = q.rows.slice(-REV_MAX), hid = q.rows.length - rows.length;
+    const start = hid ? q.rows[hid - 1].bal : q.open;
+    let t = `<div class="rev-cur"><div class="rev-h"><div><span>${q.cur === "USD" ? "Dollar" : "So'm"} · davr boshida</span><b>${M(q.open)}</b></div>
+      <div><span>Yuk oldi (debet)</span><b>${M(q.debit)}</b></div><div><span>To'ladi (kredit)</span><b>${M(q.credit)}</b></div>
+      <div class="${last ? "adv" : q.close > 0.005 ? "owe" : ""}"><span>${last ? "Oldindan to'lagan (haqdor)" : "Qoldiq qarzi"}</span><b>${M(Math.abs(q.close))}</b></div></div>`;
+    if (hid) t += `<div class="rev-more">Oxirgi ${REV_MAX} ta yozuv ko'rsatildi, oldingi ${hid.toLocaleString("ru-RU")} tasi qoldiqqa qo'shilgan. To'liq ro'yxat — Excel (CSV)${window.AQApp ? "" : " va chop etishda"}.</div>`;
+    if (mob) return t + `<div class="rev-sc">` + rows.map(r => `<div class="rev-m"><div>${esc(r.type)}${r.no ? " · " + esc(r.no) : ""}</div>
+        <div class="num ${r.credit ? "good" : ""}"><b>${r.credit ? "−" + M(r.credit) : "+" + M(r.debit)}</b></div>
+        <div class="muted">${fmtDate(r.date)} · ${esc(r.pay)}${r.note ? " · " + esc(r.note) : ""}</div><div class="num muted">${M(r.bal)}</div></div>`).join("") + `</div></div>`;
+    return t + `<div class="rev-sc"><table class="orders"><thead><tr><th>Sana</th><th>Operatsiya</th><th>Hujjat</th><th>To'lov usuli</th><th class="num">Debet (yuk)</th>
+        <th class="num">Kredit (to'lov)</th><th class="num" title="Minus — mijoz oldindan to'lagan">Qoldiq qarz</th><th>Izoh</th></tr></thead><tbody>
+      <tr class="sum"><td colspan="6">${hid ? "Oldingi yozuvlar bilan qoldiq" : "Davr boshidagi qoldiq"}</td><td class="num">${M(start)}</td><td></td></tr>` +
+      rows.map(r => `<tr><td>${fmtDate(r.date)}</td><td>${esc(r.type)}</td><td>${esc(r.no)}</td><td>${esc(r.pay)}</td><td class="num">${r.debit ? M(r.debit) : ""}</td>
+        <td class="num">${r.credit ? M(r.credit) : ""}</td><td class="num">${M(r.bal)}</td><td class="nt">${esc(r.note)}</td></tr>`).join("") +
+      `<tr class="sum"><td colspan="4">Jami</td><td class="num">${M(q.debit)}</td><td class="num">${M(q.credit)}</td><td class="num">${M(q.close)}</td><td></td></tr></tbody></table></div></div>`;
+  }).join("");
+  return h + "</div>";
+}
+async function loadRev(k) {
+  const x = S.rev.get(k), i = k.indexOf("|");
+  x.data = null; x.error = "";
+  const q = x.q = {source: k.slice(0, i), client_key: k.slice(i + 1), from: x.per === "x" ? x.from : revFrom(x.per), to: x.per === "x" ? x.to : todayStr()};
+  let data = null, error = "";
+  try { data = await api("/api/admin/revise?" + new URLSearchParams(q)); } catch (e) { error = e.message; }
+  if (S.rev.get(k) !== x || x.q !== q) return;   // bu orada boshqa davr tanlangan
+  x.data = data; x.error = error;
+  if (x.on) renderTable();
+}
+function bindRev() {
+  $$("[data-rvt]").forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const k = b.dataset.rvt, on = b.dataset.v === "1";
+    let x = S.rev.get(k);
+    if (!x) S.rev.set(k, x = {on: false, per: "m3", from: "", to: "", data: null, error: ""});
+    if (x.on === on) return;
+    x.on = on;
+    if (on) loadRev(k);
+    renderTable();
+  });
+  $$("[data-rvb]").forEach(el => {
+    const k = el.dataset.rvb, x = S.rev.get(k), one = (sel, fn) => { const b = el.querySelector(sel); if (b) b.onclick = fn; };
+    el.onclick = e => e.stopPropagation();
+    el.querySelectorAll("[data-rvp]").forEach(b => b.onclick = () => {
+      if (x.per === b.dataset.rvp) return;
+      const old = x.per; x.per = b.dataset.rvp;
+      if (x.per === "x") { x.from = x.from || revFrom(old) || revFrom("y"); x.to = x.to || todayStr(); renderTable(); return; }
+      loadRev(k); renderTable();
+    });
+    one("[data-rvgo]", () => {
+      const g = id => ["y", "m", "d"].map(p => +el.querySelector(`[data-rd="${id}${p}"]`).value);
+      const iso = ([y, m, d]) => { const n = new Date(y, m, 0).getDate(); return y + "-" + String(m).padStart(2, "0") + "-" + String(Math.min(d, n)).padStart(2, "0"); };
+      x.from = iso(g("f")); x.to = iso(g("t")); loadRev(k); renderTable();
+    });
+    one("[data-rvre]", () => { loadRev(k); renderTable(); });
+    one("[data-rvprint]", () => revPrint(x.data));
+    one("[data-rvcsv]", () => revCsv(x.data));
+  });
+}
+function revCsv(d) {
+  const n = (cur, v) => v ? String(Math.round(v * 100) / 100).replace(".", ",") : "", L = [["Akt sverka", d.client], ["Manba", d.source], ["Davr", revPeriod(d)]];
+  for (const q of d.curs) {
+    const N = v => n(q.cur, v) || "0";
+    L.push([], [q.cur === "USD" ? "Dollar" : "So'm"], ["Sana", "Operatsiya", "Hujjat", "To'lov usuli", "Debet (yuk)", "Kredit (to'lov)", "Qoldiq qarz", "Izoh"],
+      ["Davr boshidagi qoldiq", "", "", "", "", "", N(q.open), ""]);
+    for (const r of q.rows) L.push([fmtDate(r.date), r.type, r.no, r.pay, n(q.cur, r.debit), n(q.cur, r.credit), N(r.bal), r.note]);
+    L.push(["Jami", "", "", "", N(q.debit), N(q.credit), N(q.close), ""]);
+  }
+  saveCsv("akt_sverka_" + d.client.replace(/[^\p{L}\p{N}]+/gu, "_").slice(0, 40) + "_" + todayStr() + ".csv", L);
+}
+function revPrint(d) {
+  const t = d.curs.map(q => { const M = v => revM(q.cur, v);
+    return `<h3>${q.cur === "USD" ? "Dollar" : "So'm"}</h3><table><thead><tr><th>Sana</th><th>Operatsiya</th><th>Hujjat</th><th>To'lov usuli</th><th class="n">Debet (yuk)</th><th class="n">Kredit (to'lov)</th><th class="n">Qoldiq qarz</th><th>Izoh</th></tr></thead><tbody>
+      <tr class="s"><td colspan="6">Davr boshidagi qoldiq</td><td class="n">${M(q.open)}</td><td></td></tr>` +
+      q.rows.map(r => `<tr><td>${fmtDate(r.date)}</td><td>${esc(r.type)}</td><td>${esc(r.no)}</td><td>${esc(r.pay)}</td><td class="n">${r.debit ? M(r.debit) : ""}</td><td class="n">${r.credit ? M(r.credit) : ""}</td><td class="n">${M(r.bal)}</td><td>${esc(r.note)}</td></tr>`).join("") +
+      `<tr class="s"><td colspan="4">Jami</td><td class="n">${M(q.debit)}</td><td class="n">${M(q.credit)}</td><td class="n">${M(q.close)}</td><td></td></tr></tbody></table>
+      <p><b>${q.close < -0.005 ? "Mijoz oldindan to'lagan" : "Mijozning qarzi"}: ${M(Math.abs(q.close))}${q.cur === "USD" ? "" : " so'm"}</b></p>`; }).join("");
+  const f = document.createElement("iframe");
+  f.style.cssText = "position:fixed;width:0;height:0;border:0;right:0;bottom:0";
+  f.srcdoc = `<!DOCTYPE html><html lang="uz"><head><meta charset="utf-8"><title>Akt sverka — ${esc(d.client)}</title><style>
+    body{font:12px/1.4 Arial,sans-serif;color:#000;margin:0}h2{text-align:center;margin:0 0 8px}h3{margin:14px 0 6px}table{width:100%;border-collapse:collapse}
+    th,td{border:1px solid #999;padding:4px 6px;text-align:left}th{background:#eee}.n{text-align:right;white-space:nowrap}.s td{font-weight:700;background:#f5f5f5}
+    tr{break-inside:avoid}.sg{display:flex;justify-content:space-between;margin-top:36px}@page{margin:12mm}</style></head><body>
+    <h2>Akt sverka</h2><div>Mijoz: <b>${esc(d.client)}</b></div><div>Davr: ${revPeriod(d)}</div>${t}
+    <div class="sg"><span>Imzo: ____________________</span><span>Mijoz imzosi: ____________________</span></div></body></html>`;
+  f.onload = () => { f.contentWindow.onafterprint = () => f.remove(); f.contentWindow.focus(); f.contentWindow.print(); };
+  document.body.appendChild(f);
+}
 
 /* ================= Modal ================= */
 let mOkFn = null;

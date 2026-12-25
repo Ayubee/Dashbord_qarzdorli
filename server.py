@@ -365,7 +365,8 @@ def _sd_login(host, username, password):
     return cookies
 
 
-def _sd_get_json(src, path):
+def _sd_get_json(src, path, body=None):
+    """body berilsa — JSON so'rov (SalesDoc'ning /catalog kabi faqat o'qiydigan manzillari uchun)."""
     key = src["key"]
     sig = (src["host"], src["username"], src["password"])
     with SD_LOCK:
@@ -376,10 +377,12 @@ def _sd_get_json(src, path):
     for _ in range(2):
         if not s["cookies"]:
             s["cookies"] = _sd_login(src["host"], src["username"], src["password"])
-        st, loc, ck, page = http_req(src["host"], "GET", path,
-                                     headers={"X-Requested-With": "XMLHttpRequest",
-                                              "Accept": "application/json, text/javascript, */*"},
-                                     cookies=s["cookies"], timeout=180)
+        hdr = {"X-Requested-With": "XMLHttpRequest", "Accept": "application/json, text/javascript, */*"}
+        if body is not None:
+            hdr["Content-Type"] = "application/json"
+        st, loc, ck, page = http_req(src["host"], "GET" if body is None else "POST", path,
+                                     None if body is None else json.dumps(body).encode(),
+                                     headers=hdr, cookies=s["cookies"], timeout=180)
         if st == 200:
             try:
                 return json.loads(page)
@@ -482,6 +485,130 @@ def order_items(u, qs):
         ORDER_CACHE.clear()
     ORDER_CACHE[(key, no)] = (time.time(), res)
     return 200, res
+
+
+SD_CURS = {}   # manba -> (vaqt, {valyuta id: nomi})
+SD_TRANS = {1: "Buyurtma", 2: "Qaytarish", 3: "To'lov", 4: "Qarz", 5: "Konvertatsiya", 6: "Boshlang'ich qoldiq",
+            7: "Mijozga qaytarilgan pul", 8: "Qarz hisobdan chiqarildi"}
+SD_PAY = {"наличный cум": "naqd so'm", "безналичный cум": "naqdsiz so'm", "доллар сша": "dollar"}   # "C" — lotincha
+
+
+def _sd_currencies(src):
+    hit = SD_CURS.get(src["key"])
+    if hit and time.time() - hit[0] < 86400:
+        return hit[1]
+    c = (_sd_get_json(src, "/catalog", {"all": {"currencies": ["id", "name"]}}) or {}).get("currencies") or []
+    head = c[0] if c else []
+    if "id" not in head or "name" not in head:
+        raise SourceError("SalesDoc valyutalar ro'yxatini bermadi.")
+    m = {str(r[head.index("id")]): str(r[head.index("name")]) for r in c[1:]}
+    SD_CURS[src["key"]] = (time.time(), m)
+    return m
+
+
+def _sd_revise(src, ck):
+    """SalesDoc → Финансы → Акт сверки (getClientData): mijozning barcha hisob-kitoblari."""
+    curs = _sd_currencies(src)
+    j = _sd_get_json(src, "/clients/finans/getClientData?" + urlencode(
+        {"id": ck, "from": "", "to": (now().date() + timedelta(days=1)).isoformat(), "agent_id": ""}))
+    res = j.get("result") if isinstance(j, dict) else None
+    if not isinstance(res, dict) or not j.get("success"):
+        raise SourceError("SalesDoc akt sverkani bermadi.")
+    conv = {str(x.get("id")): x for x in res.get("convertion") or []}
+    out = []
+    for t in (res.get("initial") or []) + (res.get("transaction") or []):
+        name = curs.get(str(t.get("currency_id")))
+        if name is None:
+            raise SourceError("SalesDoc noma'lum valyuta qaytardi.")
+        no = str(t.get("iden") or "")
+        no = "" if no == "0" else no
+        cv = conv.get(no) if no else None
+        out.append({"date": str(t.get("date") or ""), "cur": cur_code(name), "v": num(t.get("summa")),
+                    "type": SD_TRANS.get(5 if cv else t.get("trans_type_id"), "Boshqa"), "no": no,
+                    "pay": SD_PAY.get(name.strip().lower(), name), "note": str((cv or t).get("comment") or "").strip()})
+    return out
+
+
+LK_TRANS = {1: "To'lov", 2: "Boshlang'ich qoldiq", 3: "Qaytarish", 4: "Buyurtma", 5: "Xarajat", 6: "Bekor qilindi",
+            7: "Buyurtma bekor qilindi", 8: "Qaytarish bekor qilindi", 9: "Boshqa", 10: "Buyurtma o'zgartirildi",
+            11: "Buyurtma chegirmasi", 12: "Shaxsiy chegirma"}
+LK_PAY = {"наличные": "naqd", "наличный": "naqd", "перечисление": "o'tkazma", "банковский счет": "bank"}
+
+
+def _lk_revise(src, ck):
+    """Linko → Баланс клиентов (statistics/market) → mijoz ustiga bosilganda ochiladigan hisob-kitob oynasi."""
+    lk_cur = lambda n: "USD" if str(n or "").upper() in ("USD", "$", "DOLLAR") else "UZS"
+    j = _lk_get(src, "sales/client_transaction/act/?" + urlencode(
+        {"begin_date": "2000-01-01", "end_date": (now().date() + timedelta(days=1)).isoformat(),
+         "market": ck, "group_by": 1, "with_payment": "true"}))
+    if not isinstance(j, dict) or not isinstance(j.get("client_transactions"), list):
+        raise SourceError("Linko akt sverkani bermadi.")
+    names = {c.get("id"): c.get("name") for c in j.get("currencies") or []}
+    out = []
+    for t in j["client_transactions"]:
+        for b in t.get("balances") or []:
+            names.setdefault(b.get("id"), b.get("name"))
+        if t.get("currency_id") not in names:
+            raise SourceError("Linko noma'lum valyuta qaytardi.")
+        pay = str(t.get("payment_type") or "").strip()
+        # Linko'ning o'zi yozadigan "Заказ № 12 | izoh" boshi kerak emas: tur va raqam alohida ustunda
+        note = re.sub(r"^(Заказ|Возврат|Оплата)( № \d+)?( \| |$)", "", str(t.get("comment") or "").strip())
+        out.append({"date": str(t.get("created_date") or ""), "cur": lk_cur(names[t["currency_id"]]),
+                    "v": num(t.get("amount")), "type": LK_TRANS.get(t.get("type"), "Boshqa"),
+                    "no": str(t.get("order_return_id") or t.get("order_id") or ""),
+                    "pay": LK_PAY.get(pay.lower(), pay), "note": note})
+    return out
+
+
+def revise_calc(tx, d_from, d_to):
+    """Akt sverka: har valyuta alohida (SalesDoc sahifasi so'm va dollarni bitta balansga qo'shib yuboradi).
+    Qoldiq — mijozning qarzi: musbat = qarzdor, manfiy = oldindan to'lagan. d_from'gacha bo'lgani — boshlang'ich qoldiq."""
+    out = {}
+    for t in sorted(tx, key=lambda x: x["date"]):   # barqaror: bir vaqtdagilar manba tartibida qoladi
+        day, v = t["date"][:10], t["v"]
+        if d_to and day > d_to:
+            continue
+        o = out.setdefault(t["cur"], {"open": 0.0, "debit": 0.0, "credit": 0.0, "close": 0.0, "rows": []})
+        o["close"] -= v
+        if d_from and day < d_from:
+            o["open"] -= v
+            continue
+        o["debit" if v < 0 else "credit"] += abs(v)
+        o["rows"].append({"date": t["date"], "type": t["type"], "no": t["no"], "pay": t["pay"],
+                          "debit": -v if v < 0 else 0, "credit": v if v > 0 else 0, "bal": round(o["close"], 4),
+                          "note": t["note"]})
+    return [dict({k: round(x, 4) if isinstance(x, float) else x for k, x in out[c].items()}, cur=c)
+            for c in ("UZS", "USD") if c in out]
+
+
+def client_revise(qs):
+    """Admin: mijozning akt sverkasi (SalesDoc yoki Linko)."""
+    g = lambda k: qs.get(k, [""])[0].strip()
+    key, ck = g("source"), g("client_key")
+    r = db.one("SELECT client FROM debts WHERE source=? AND client_id=? AND client_id<>''", (key, ck))
+    src = db.one("SELECT * FROM sources WHERE key=?", (key,))
+    ok = {"salesdoc": r"[A-Za-z0-9]+_\d+", "linko": r"\d+"}.get(src["kind"]) if src else None
+    if not r or not ok or not re.fullmatch(ok, ck, re.A):
+        return 404, {"error": "Bu mijoz uchun akt sverka yo'q"}
+    d_from, d_to = g("from"), g("to")
+    for d in (d_from, d_to):
+        try:
+            if d and datetime.strptime(d, "%Y-%m-%d").strftime("%Y-%m-%d") != d:
+                raise ValueError
+        except ValueError:
+            return 400, {"error": "Sana noto'g'ri"}
+    if d_from and d_to and d_from > d_to:
+        return 400, {"error": "Boshlanish sanasi tugash sanasidan keyin bo'lmasin"}
+    src = dict(src)
+    src["password"] = unseal(src["password"]) or ""
+    if not src["username"] or not src["password"]:
+        return 400, {"error": "Manba login/paroli kiritilmagan"}
+    try:
+        tx = (_lk_revise if src["kind"] == "linko" else _sd_revise)(src, ck)
+        return 200, {"client": r["client"], "source": src["title"], "from": d_from, "to": d_to,
+                     "curs": revise_calc(tx, d_from, d_to)}
+    except SourceError as e:
+        return 502, {"error": str(e).replace("qarzdorlik ma'lumotini", "akt sverkani")}
 
 
 def fetch_salesdoc(src):
@@ -2592,6 +2719,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(200, admin_agents())
                 if path == "/api/admin/sources":
                     return self._send(200, admin_sources())
+                if path == "/api/admin/revise":
+                    return self._send(*client_revise(qs))
                 if path == "/api/admin/limits/log":
                     return self._send(200, limits_log(qs))
                 if path == "/api/admin/tg":
