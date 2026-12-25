@@ -581,11 +581,14 @@ def revise_calc(tx, d_from, d_to):
             for c in ("UZS", "USD") if c in out]
 
 
-def client_revise(qs):
-    """Admin: mijozning akt sverkasi (SalesDoc yoki Linko)."""
+def client_revise(u, qs):
+    """Mijozning akt sverkasi (SalesDoc yoki Linko). Har kim faqat o'zi ko'radigan mijozniki ochiladi; akt — mijozning
+    to'liq hisobi, ya'ni boshqa agent orqali olgan yuki ham kiradi (aks holda qoldiq to'g'ri chiqmaydi)."""
     g = lambda k: qs.get(k, [""])[0].strip()
     key, ck = g("source"), g("client_key")
-    r = db.one("SELECT client FROM debts WHERE source=? AND client_id=? AND client_id<>''", (key, ck))
+    scope = user_scope(u)
+    r = next((x for x in db.q("SELECT * FROM debts WHERE source=? AND client_id=? AND client_id<>''", (key, ck))
+              if in_scope(scope, x)), None)
     src = db.one("SELECT * FROM sources WHERE key=?", (key,))
     ok = {"salesdoc": r"[A-Za-z0-9]+_\d+", "linko": r"\d+"}.get(src["kind"]) if src else None
     if not r or not ok or not re.fullmatch(ok, ck, re.A):
@@ -2704,6 +2707,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, d)
             if path == "/api/order":
                 return self._send(*order_items(u, qs))
+            if path == "/api/revise":
+                return self._send(*client_revise(u, qs))
             if path == "/api/payments":
                 return self._send(200, payments_list(u, qs))
             if path == "/api/history":
@@ -2719,8 +2724,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(200, admin_agents())
                 if path == "/api/admin/sources":
                     return self._send(200, admin_sources())
-                if path == "/api/admin/revise":
-                    return self._send(*client_revise(qs))
                 if path == "/api/admin/limits/log":
                     return self._send(200, limits_log(qs))
                 if path == "/api/admin/tg":
